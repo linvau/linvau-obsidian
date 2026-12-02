@@ -61,14 +61,14 @@ export class Session implements TokenSource {
 	}
 
 	async accessToken(): Promise<string> {
-		if (!this.data) throw new ApiError(401, "This device is not connected to Linvau. Run “Linvau: Connect this device”.", "not_connected");
+		if (!this.data) throw new ApiError(401, "This device is not connected to LINVAU. Run “LINVAU: Connect this device”.", "not_connected");
 		if (Date.parse(this.data.accessExpiresAt) - Date.now() > RENEW_MARGIN_MS) return this.data.accessToken;
 		return this.forceRenew();
 	}
 
 	/** One renewal at a time, shared by every request that needs it. */
 	forceRenew(): Promise<string> {
-		if (!this.data) return Promise.reject(new ApiError(401, "This device is not connected to Linvau. Run “Linvau: Connect this device”.", "not_connected"));
+		if (!this.data) return Promise.reject(new ApiError(401, "This device is not connected to LINVAU. Run “LINVAU: Connect this device”.", "not_connected"));
 		if (!this.renewing) {
 			const rt = this.data.refreshToken;
 			this.renewing = this.api.refresh(rt)
@@ -85,7 +85,7 @@ export class Session implements TokenSource {
 					// A network error keeps the session (retry later); a refused refresh ends it.
 					if (e instanceof ApiError && e.status === 401) this.clear(e.code ?? "refresh refused");
 					throw e instanceof ApiError && e.status === 401
-						? new ApiError(401, "Your Linvau session on this device ended. Connect it again.", "session_expired")
+						? new ApiError(401, "Your LINVAU session on this device ended. Connect it again.", "session_expired")
 						: e;
 				})
 				.finally(() => { this.renewing = null; });

@@ -4,8 +4,8 @@ import type LinvauPlugin from "./main";
 import { errMsg } from "./util";
 
 /**
- * Deleting the Linvau account (API 0.10.0). Irreversible, so the author types the account email to confirm.
- * It removes everything held on the Linvau server; the notes in the vault are never touched.
+ * Deleting the LINVAU account (API 0.10.0). Irreversible, so the author types the account email to confirm.
+ * It removes everything held on the LINVAU server; the notes in the vault are never touched.
  */
 export class DeleteAccountModal extends Modal {
 	private busy = false;
@@ -17,8 +17,8 @@ export class DeleteAccountModal extends Modal {
 	onOpen() {
 		const email = this.plugin.session.email ?? "";
 		const { contentEl } = this;
-		this.titleEl.setText("Delete your Linvau account");
-		contentEl.createEl("p", { text: "This permanently deletes your account and everything Linvau holds for it: every published note, its versions and attachments, your devices and your plan. All your links stop working immediately. It cannot be undone." });
+		this.titleEl.setText("Delete your LINVAU account");
+		contentEl.createEl("p", { text: "This permanently deletes your account and everything LINVAU holds for it: every published note, its versions and attachments, your devices and your plan. All your links stop working immediately. It cannot be undone." });
 		contentEl.createEl("p", { cls: "setting-item-description", text: "Your notes in Obsidian are not touched. If you have an active Pro subscription, cancel it first from the subscription portal: an active subscription blocks the deletion so you are not charged for an account that no longer exists." });
 		let typed = "";
 		let btn: HTMLButtonElement | null = null;
@@ -43,12 +43,12 @@ export class DeleteAccountModal extends Modal {
 		} catch (e) {
 			this.busy = false;
 			if (e instanceof ApiError && e.code === "active_subscription") {
-				new Notice("Linvau: cancel your subscription first (opening the subscription portal), then delete the account.", 10000);
+				new Notice("LINVAU: cancel your subscription first (opening the subscription portal), then delete the account.", 10000);
 				this.close();
 				void this.plugin.openPortal();
 				return;
 			}
-			new Notice(`Linvau: ${errMsg(e)}`);
+			new Notice(`LINVAU: ${errMsg(e)}`);
 		}
 	}
 

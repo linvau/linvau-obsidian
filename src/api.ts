@@ -37,6 +37,19 @@ export interface Billing {
 	status: string; interval?: "month" | "year" | null; currentPeriodEnd?: string | null; cancelAtPeriodEnd?: boolean;
 	hasPortal?: boolean; limit: number | null; usage: { activeNotes: number }; pausedByPlan?: number;
 }
+/** API 0.18.0: "ask about this note" (author, Pro). Counters only; the server keeps no text. */
+export type AskStatus =
+	| { available: false; reason?: string }
+	| { available: true; plan: "pro" | "free"; limit: number; used: number; remaining: number; trial: { limit: number; used: number; remaining: number }; maxTokens: number; resetsAt: string };
+export interface AskReview {
+	summary: string; verdict: "ok" | "review";
+	clarity: { where: string; issue: string; suggestion: string }[];
+	sensitive: { where: string; what: string }[];
+}
+export interface AskResult {
+	ok: boolean; mode: "review" | "question"; partial: boolean; result?: AskReview; answer?: string;
+	usage: { plan: "pro" | "free"; limit: number; remaining: number; trial: { limit: number; used: number; remaining: number } };
+}
 export interface Device { id: string; name: string; platform: string; createdAt: string; lastSeenAt: string; current: boolean }
 
 /** Supplies a valid access token (renewing it if needed) and can force a renewal. */
@@ -54,7 +67,7 @@ export class LinvauApi {
 
 	private base(): string {
 		const b = this.getBase().replace(/\/+$/, "");
-		if (!b) throw new ApiError(0, "API URL is not configured (Settings → Linvau).");
+		if (!b) throw new ApiError(0, "API URL is not configured (Settings → LINVAU).");
 		return b;
 	}
 
@@ -125,6 +138,10 @@ export class LinvauApi {
 	checkout(interval: "month" | "year", lang: string) { return this.authed<{ url: string; interval: string; discount: boolean }>("POST", "/v1/billing/checkout", { body: { interval, lang } }); }
 	portal() { return this.authed<{ url: string }>("POST", "/v1/billing/portal"); }
 
+	// ── ask about this note (API 0.18.0)
+	askStatus() { return this.authed<AskStatus>("GET", "/v1/ask/status"); }
+	ask(body: { title: string; markdown: string; mode: "review" | "question"; question?: string; lang?: string }) { return this.authed<AskResult>("POST", "/v1/ask", { body }); }
+
 	// ── notes
 	createNote(path: string, title: string) { return this.authed<CreatedNote>("POST", "/v1/notes", { body: { path, title } }); }
 	getNote(id: string) { return this.authed<RemoteNote>("GET", `/v1/notes/${id}`); }
@@ -154,5 +171,7 @@ export class LinvauApi {
 	review(id: string) { return this.authed<ReviewInfo>("GET", `/v1/notes/${id}/review`); }
 	publishRevision(id: string, hash: string) { return this.authed<{ version: number; publishedAt: string; url: string }>("POST", `/v1/notes/${id}/publish-revision`, { body: { hash } }); }
 	discardPending(id: string) { return this.authed<{ ok: boolean }>("DELETE", `/v1/notes/${id}/pending`); }
+	/** API 0.12.0 (Pro): custom link name and search indexing. */
+	setLink(id: string, body: { slug?: string | null; indexable?: boolean }) { return this.authed<{ slug: string | null; indexable: boolean }>("PUT", `/v1/notes/${id}/link`, { body }); }
 	removePassword(id: string) { return this.authed<{ protected: boolean }>("DELETE", `/v1/notes/${id}/password`); }
 }

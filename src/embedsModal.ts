@@ -88,7 +88,7 @@ export class EmbedsModal extends Modal {
 			contentEl.createEl("p", {
 				cls: "setting-item-description",
 				text: `${scan.panel.length} item${scan.panel.length > 1 ? "s" : ""} will be offered next to the note.`
-					+ (third ? ` ${third} come${third > 1 ? "" : "s"} from other sites: who can see that content is decided by those sites, not by Linvau.` : ""),
+					+ (third ? ` ${third} come${third > 1 ? "" : "s"} from other sites: who can see that content is decided by those sites, not by LINVAU.` : ""),
 			});
 		}
 

@@ -5,7 +5,7 @@ import builtins from "builtin-modules";
 const prod = process.argv[2] === "production";
 
 const context = await esbuild.context({
-  banner: { js: "/* Linvau — pilot build. Source: https://github.com/linvau/linvau-obsidian */" },
+  banner: { js: "/* LINVAU — Obsidian plugin. Source: https://github.com/linvau/linvau-obsidian */" },
   entryPoints: ["src/main.ts"],
   bundle: true,
   external: [

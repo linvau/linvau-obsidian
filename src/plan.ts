@@ -6,7 +6,7 @@ import { errMsg } from "./util";
 export const SITE = "https://linvau.com";
 const LANG_PREFIX: Record<string, string> = { en: "", es: "es/", pt: "pt/", de: "de/" };
 
-/** Pages of the Linvau site in the user's language. Terms and privacy exist in the four languages. */
+/** Pages of the LINVAU site in the user's language. Terms and privacy exist in the four languages. */
 export function siteUrl(page: "terms" | "privacy" | "support", lang: string): string {
 	return `${SITE}/${LANG_PREFIX[lang] ?? ""}${page}/`;
 }
@@ -29,9 +29,9 @@ export class UpgradeModal extends Modal {
 
 	onOpen() {
 		const { contentEl } = this;
-		this.titleEl.setText("Upgrade to Linvau Pro");
-		contentEl.createEl("p", { text: "Pro removes the limit on active shared notes. The payment page opens in your browser and is run by Creem, our payment provider; Linvau never sees your card." });
-		contentEl.createEl("p", { cls: "setting-item-description", text: "Use the same email as this Linvau account. Pro is applied automatically after payment. Cancel any time from the subscription portal. 10-day money-back guarantee." });
+		this.titleEl.setText("Upgrade to LINVAU Pro");
+		contentEl.createEl("p", { text: "Pro removes the limit on active shared notes. The payment page opens in your browser and is run by Creem, our payment provider; LINVAU never sees your card." });
+		contentEl.createEl("p", { cls: "setting-item-description", text: "Use the same email as this LINVAU account. Pro is applied automatically after payment. Cancel any time from the subscription portal. 10-day money-back guarantee." });
 		const row = (name: string, desc: string, interval: "month" | "year", cta: boolean) =>
 			new Setting(contentEl).setName(name).setDesc(desc).addButton((b) => {
 				b.setButtonText("Continue").onClick(() => void this.start(interval, b.buttonEl));
@@ -51,11 +51,11 @@ export class UpgradeModal extends Modal {
 			const { url } = await this.plugin.api.checkout(interval, this.plugin.deviceInfo().lang);
 			openExternal(url);
 			this.close();
-			new Notice("Linvau: payment page opened in your browser. This device will notice when Pro is active.", 8000);
+			new Notice("LINVAU: payment page opened in your browser. This device will notice when Pro is active.", 8000);
 			this.plugin.watchForPro();
 		} catch (e) {
-			if (e instanceof ApiError && e.code === "already_pro") { new Notice("Linvau: this account is already on Pro."); this.close(); await this.plugin.refreshPlan(); return; }
-			new Notice(`Linvau: ${errMsg(e)}`);
+			if (e instanceof ApiError && e.code === "already_pro") { new Notice("LINVAU: this account is already on Pro."); this.close(); await this.plugin.refreshPlan(); return; }
+			new Notice(`LINVAU: ${errMsg(e)}`);
 			btn.disabled = false;
 		} finally {
 			this.busy = false;

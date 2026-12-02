@@ -50,4 +50,4 @@ jobs:
           gh release create "$VERSION" main.js manifest.json styles.css \
             --target "${GITHUB_SHA}" \
             --title "$VERSION" \
-            --notes "Linvau pilot build $VERSION. Install with BRAT: linvau/linvau-obsidian"
+            --notes "LINVAU $VERSION. Install from Obsidian: Settings → Community plugins → Browse → LINVAU. Docs: https://linvau.com/docs/"

@@ -18,6 +18,8 @@ export interface NoteRecord {
 	pendingEmbeds?: string[];
 	/** The plugin (not the author) paused the link because the file disappeared: resume it when the file is back. */
 	autoPaused?: boolean;
+	/** Link options last applied on the server (API 0.12.0): a signature of slug + indexable. */
+	linkSig?: string;
 	/** Linked from the account list (published on another device): publish only after a local edit. */
 	awaitLocalEdit?: boolean;
 	/** Another device published a newer version: when this device first noticed, and what the server has. */
@@ -35,13 +37,15 @@ export interface NoteRecord {
 }
 
 export interface LinvauSettings {
-	/** Empty = the Linvau server (DEFAULT_API_BASE). Only set for development (Settings → Advanced). */
+	/** Empty = the LINVAU server (DEFAULT_API_BASE). Only set for development (Settings → Advanced). */
 	apiBase: string;
 	debounceSeconds: number;
 	maxWaitSeconds: number;
 	verbose: boolean;
 	/** Publish the CSS snippet rules that style this note's classes (cssclasses, HTML class=…). */
 	publishStyles: boolean;
+	/** The author agreed to send note text to the AI assistant (Review before publishing). */
+	askConsent?: boolean;
 }
 
 export interface LatencySample {
@@ -68,7 +72,7 @@ export interface PluginData {
 	log?: { ts: number; level: "debug" | "info" | "warn" | "error"; msg: string }[];
 }
 
-/** The Linvau server. Built in: users never type it (D-54). */
+/** The LINVAU server. Built in: users never type it (D-54). */
 export const DEFAULT_API_BASE = "https://api.linvau.com";
 
 /** Earlier built-in addresses of the same server (D-63): a stored copy is treated as "use the built-in one". */

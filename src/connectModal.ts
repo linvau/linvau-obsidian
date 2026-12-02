@@ -4,7 +4,7 @@ import { errMsg } from "./util";
 import { siteUrl } from "./plan";
 
 /**
- * "Connect to Linvau": email → 6-digit code → this device is connected.
+ * "Connect to LINVAU": email → 6-digit code → this device is connected.
  * Everything happens inside Obsidian (no browser round trip), so it works the same on desktop and mobile.
  */
 export class ConnectModal extends Modal {
@@ -42,7 +42,7 @@ export class ConnectModal extends Modal {
 	private showEmailStep(prefill = this.email) {
 		const { contentEl } = this;
 		contentEl.empty();
-		this.titleEl.setText("Connect to Linvau");
+		this.titleEl.setText("Connect to LINVAU");
 		if (this.reason) contentEl.createEl("p", { text: this.reason });
 		contentEl.createEl("p", {
 			cls: "setting-item-description",
@@ -192,6 +192,6 @@ export class ConnectModal extends Modal {
 }
 
 export function connectedNotice(r: LoginResult) {
-	new Notice(`Linvau: connected as ${r.user.email}.`);
-	if (r.claimedNotes > 0) new Notice(`Linvau: ${r.claimedNotes} note(s) published earlier are now in your account.`, 8000);
+	new Notice(`LINVAU: connected as ${r.user.email}.`);
+	if (r.claimedNotes > 0) new Notice(`LINVAU: ${r.claimedNotes} note(s) published earlier are now in your account.`, 8000);
 }

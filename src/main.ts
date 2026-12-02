@@ -1,6 +1,6 @@
 import { DeleteAccountModal } from "./deleteModal";
 import { Menu, Notice, Platform, Plugin, TAbstractFile, TFile, WorkspaceLeaf } from "obsidian";
-import { ApiError, LinvauApi, isAuthLost, type Billing, type RemoteNote } from "./api";
+import { ApiError, LinvauApi, isAuthLost, type AskStatus, type Billing, type RemoteNote } from "./api";
 import { ChoiceModal } from "./choiceModal";
 import { Logger } from "./logger";
 import { LinvauLogView, LOG_VIEW_TYPE } from "./logView";
@@ -12,6 +12,7 @@ import {
 import { ago, errMsg, fmtMs, percentile } from "./util";
 import { ContentBuilder, type BuildOptions, type Payload } from "./content";
 import { EmbedsModal } from "./embedsModal";
+import { AskModal } from "./ask";
 import { LEGACY_TOKEN_KEY, Session } from "./session";
 import { ConnectModal, connectedNotice } from "./connectModal";
 import { PasswordModal } from "./passwordModal";
@@ -38,6 +39,8 @@ export default class LinvauPlugin extends Plugin {
 	session!: Session;
 	/** Last known plan of the account (API 0.9.0). Null until asked, or when disconnected. */
 	plan: Billing | null = null;
+	/** Whether "Review before publishing" is switched on for this account (API 0.18.0). Null until asked, or when disconnected. */
+	askStatus: AskStatus | null = null;
 	private lastPlanNotice = 0;
 	private proWatchUntil = 0;
 	private proWatchTimer: number | null = null;
@@ -88,7 +91,7 @@ export default class LinvauPlugin extends Plugin {
 
 		this.addSettingTab(new LinvauSettingTab(this.app, this));
 		this.registerView(LOG_VIEW_TYPE, (leaf: WorkspaceLeaf) => new LinvauLogView(leaf, this));
-		this.addRibbonIcon("radio", "Linvau sync panel", () => void this.openLogView());
+		this.addRibbonIcon("radio", "LINVAU sync panel", () => void this.openLogView());
 
 		if (!Platform.isMobile) {
 			this.statusEl = this.addStatusBarItem();
@@ -132,11 +135,14 @@ export default class LinvauPlugin extends Plugin {
 			this.registerVaultEvents();
 			void this.syncRegistry("startup").then(() => this.reconcile());
 			void this.ensureLogView();
+			// AI review availability: at startup and every 10 minutes (it can change without the author doing anything).
+			void this.refreshAsk();
+			this.registerInterval(window.setInterval(() => void this.refreshAsk(), 10 * 60_000));
 			// Other devices may publish, rename or unpublish notes: refresh the shared registry regularly.
 			this.registerInterval(window.setInterval(() => void this.syncRegistry("periodic"), REGISTRY_INTERVAL_MS));
 		});
 
-		this.logger.info(`Linvau ${this.manifest.version} loaded (${this.platformName()})`);
+		this.logger.info(`LINVAU ${this.manifest.version} loaded (${this.platformName()})`);
 	}
 
 	onunload() {
@@ -208,7 +214,7 @@ export default class LinvauPlugin extends Plugin {
 			this.lastPlanNotice = Date.now();
 			const limit = typeof e.body.limit === "number" ? e.body.limit : 3;
 			const frag = createFragment((el) => {
-				el.appendText(`Linvau: the Free plan allows ${limit} active shared notes. Pause or unpublish one, or `);
+				el.appendText(`LINVAU: the Free plan allows ${limit} active shared notes. Pause or unpublish one, or `);
 				const a = el.createEl("a", { text: "upgrade to Pro", href: "#" });
 				a.addEventListener("click", (ev) => { ev.preventDefault(); void this.openUpgrade(); });
 				el.appendText(".");
@@ -226,15 +232,30 @@ export default class LinvauPlugin extends Plugin {
 			const b = await this.api.billing();
 			this.plan = b;
 			if (before && before !== "pro" && b.plan === "pro") {
-				new Notice("Linvau: Pro is active. Thank you!");
+				new Notice("LINVAU: Pro is active. Thank you!");
 				void this.syncRegistry("plan changed");
 			}
 			this.refreshUi();
+			void this.refreshAsk();
 			return b;
 		} catch (e) {
 			this.logger.warn(`could not read the plan: ${errMsg(e)}`);
 			return null;
 		}
+	}
+
+	/** Asks the server whether the AI review is available. An old server (404) or any error just hides the feature. */
+	async refreshAsk(): Promise<void> {
+		if (!this.session.connected) { this.askStatus = null; return; }
+		try { this.askStatus = await this.api.askStatus(); }
+		catch (e) { this.askStatus = null; this.logger.warn(`AI review status: ${errMsg(e)}`); }
+	}
+
+	async openAsk(file: TFile) {
+		await this.refreshAsk();
+		if (!this.askStatus?.available) { new Notice("LINVAU: the AI review is not available right now."); return; }
+		const md = await this.app.vault.cachedRead(file);
+		new AskModal(this, file, md).open();
 	}
 
 	/** After opening the payment page: ask for the plan every few seconds for up to 10 minutes. */
@@ -253,25 +274,25 @@ export default class LinvauPlugin extends Plugin {
 	}
 
 	async openUpgrade() {
-		if (!(await this.ensureConnected("Connect your Linvau account to upgrade."))) return;
+		if (!(await this.ensureConnected("Connect your LINVAU account to upgrade."))) return;
 		await this.refreshPlan();
-		if (this.plan?.plan === "pro") { new Notice("Linvau: this account is already on Pro. Use “Manage subscription” to change or cancel it."); return; }
+		if (this.plan?.plan === "pro") { new Notice("LINVAU: this account is already on Pro. Use “Manage subscription” to change or cancel it."); return; }
 		new UpgradeModal(this).open();
 	}
 
 	async openPortal() {
-		if (!(await this.ensureConnected("Connect your Linvau account to manage your subscription."))) return;
+		if (!(await this.ensureConnected("Connect your LINVAU account to manage your subscription."))) return;
 		try {
 			const { url } = await this.api.portal();
 			openExternal(url);
 		} catch (e) {
-			if (e instanceof ApiError && e.code === "no_subscription") { new Notice("Linvau: this account has no subscription yet. Use “Upgrade to Pro”."); return; }
-			new Notice(`Linvau: ${errMsg(e)}`);
+			if (e instanceof ApiError && e.code === "no_subscription") { new Notice("LINVAU: this account has no subscription yet. Use “Upgrade to Pro”."); return; }
+			new Notice(`LINVAU: ${errMsg(e)}`);
 		}
 	}
 
 	confirmDeleteAccount() {
-		if (!this.session.connected) { new Notice("Linvau: this device is not connected."); return; }
+		if (!this.session.connected) { new Notice("LINVAU: this device is not connected."); return; }
 		new DeleteAccountModal(this).open();
 	}
 
@@ -282,11 +303,11 @@ export default class LinvauPlugin extends Plugin {
 		this.accountNotes = null;
 		this.plan = null;
 		await this.saveState();
-		new Notice(`Linvau: your account was deleted${notes ? ` (${notes} published note${notes === 1 ? "" : "s"} removed)` : ""}. Your notes in Obsidian were not changed.`, 10000);
+		new Notice(`LINVAU: your account was deleted${notes ? ` (${notes} published note${notes === 1 ? "" : "s"} removed)` : ""}. Your notes in Obsidian were not changed.`, 10000);
 	}
 
 	confirmDisconnect() {
-		if (!this.session.connected) { new Notice("Linvau: this device is not connected."); return; }
+		if (!this.session.connected) { new Notice("LINVAU: this device is not connected."); return; }
 		this.confirm("Disconnect this device?",
 			"Links you published stay online. This device stops syncing until you connect it again.",
 			"Disconnect", () => void this.disconnect());
@@ -297,7 +318,7 @@ export default class LinvauPlugin extends Plugin {
 		this.session.clear("disconnected by the author");
 		this.accountNotes = null;
 		this.plan = null;
-		new Notice("Linvau: this device is disconnected.");
+		new Notice("LINVAU: this device is disconnected.");
 	}
 
 	/** Called by the sync engine when the server says this device has no valid session. */
@@ -306,7 +327,7 @@ export default class LinvauPlugin extends Plugin {
 		if (code && code !== "not_connected") this.session.clear(code);
 		if (this.authLostNotified) return;
 		this.authLostNotified = true;
-		this.notify("Linvau: this device is no longer connected, so changes are not being published. Run “Linvau: Connect this device”.");
+		this.notify("LINVAU: this device is no longer connected, so changes are not being published. Run “LINVAU: Connect this device”.");
 	}
 
 	/**
@@ -319,7 +340,7 @@ export default class LinvauPlugin extends Plugin {
 		if (rec.state === "SUSPENDED" || rec.state === "ORPHAN") return;
 		if (Date.now() - this.lastNotConnectedHint < 10 * 60_000) return;
 		this.lastNotConnectedHint = Date.now();
-		new Notice("Linvau: this device is not connected, so edits to this note are not published. Run “Linvau: Connect this device”.", 8000);
+		new Notice("LINVAU: this device is not connected, so edits to this note are not published. Run “LINVAU: Connect this device”.", 8000);
 	}
 
 	// ─────────────────────────────── Shared registry (T-1 / D-59): the server knows every published note
@@ -410,7 +431,7 @@ export default class LinvauPlugin extends Plugin {
 		if (adopted || removed || moved) {
 			await this.saveState();
 			this.logger.info(`registry (${reason}): ${adopted} linked, ${moved} renamed, ${removed} removed`);
-			if (adopted) new Notice(`Linvau: ${adopted} note(s) published from your other devices are now linked here.`, 15_000);
+			if (adopted) new Notice(`LINVAU: ${adopted} note(s) published from your other devices are now linked here.`, 15_000);
 		}
 
 		this.accountNotes = remote;
@@ -446,7 +467,7 @@ export default class LinvauPlugin extends Plugin {
 			await this.api.suspend(r.noteId);
 			this.setRemoteState(r.noteId, "SUSPENDED");
 			this.logger.info(`link paused from this device (file on another device): ${r.path}`);
-			new Notice("Linvau: link paused. Readers now see “paused by the author”.");
+			new Notice("LINVAU: link paused. Readers now see “paused by the author”.");
 		} catch (e) { this.remoteFailed(r, e); }
 	}
 
@@ -455,13 +476,13 @@ export default class LinvauPlugin extends Plugin {
 			const res = await this.api.resume(r.noteId);
 			this.setRemoteState(r.noteId, res.state);
 			this.logger.info(`link resumed from this device (file on another device): ${r.path}`);
-			new Notice("Linvau: link active again. It shows the last published version; new edits come from the device that has the file.");
+			new Notice("LINVAU: link active again. It shows the last published version; new edits come from the device that has the file.");
 		} catch (e) { this.remoteFailed(r, e); }
 	}
 
 	confirmRemoteUnpublish(r: RemoteNote) {
 		this.confirm("Unpublish this note?",
-			`“${r.path}” is published from another device. The link stops working for everyone and its files are deleted from Linvau. The note itself stays on that device. If that device edits it again, it will not be republished unless someone publishes it again.`,
+			`“${r.path}” is published from another device. The link stops working for everyone and its files are deleted from LINVAU. The note itself stays on that device. If that device edits it again, it will not be republished unless someone publishes it again.`,
 			"Unpublish", () => void this.remoteUnpublish(r));
 	}
 
@@ -473,26 +494,26 @@ export default class LinvauPlugin extends Plugin {
 		}
 		this.setRemoteState(r.noteId, null);
 		this.logger.info(`unpublished from this device (file on another device): ${r.path}`);
-		new Notice("Linvau: note unpublished.");
+		new Notice("LINVAU: note unpublished.");
 	}
 
 	private remoteFailed(r: RemoteNote, e: unknown) {
 		if (e instanceof ApiError && e.status === 404) {
 			this.setRemoteState(r.noteId, null);
-			new Notice("Linvau: this note was already unpublished.");
+			new Notice("LINVAU: this note was already unpublished.");
 			return;
 		}
 		if (isAuthLost(e)) this.onAuthLost((e as ApiError).code);
 		if (this.handlePlanLimit(e)) return;
-		new Notice(`Linvau: ${errMsg(e)}`);
+		new Notice(`LINVAU: ${errMsg(e)}`);
 	}
 
 	async copyRemoteLink(r: RemoteNote) {
 		try {
 			await navigator.clipboard.writeText(r.url);
-			new Notice(`Linvau: link copied — v${r.version}, ${r.state.toLowerCase()}`);
+			new Notice(`LINVAU: link copied — v${r.version}, ${r.state.toLowerCase()}`);
 		} catch {
-			new Notice(`Linvau link: ${r.url}`, 10_000);
+			new Notice(`LINVAU link: ${r.url}`, 10_000);
 		}
 	}
 
@@ -523,7 +544,7 @@ export default class LinvauPlugin extends Plugin {
 		await this.saveState();
 		this.logger.info(`using the existing link for ${file.path} (v${remote.version})`);
 		if (rec.state === "SUSPENDED") {
-			new Notice("Linvau: linked to the existing link, which is paused. Use “Resume link” to reactivate it.");
+			new Notice("LINVAU: linked to the existing link, which is paused. Use “Resume link” to reactivate it.");
 		} else {
 			this.sync.markDirty(file.path, "publish");
 			await this.sync.flush(file.path);
@@ -597,7 +618,7 @@ export default class LinvauPlugin extends Plugin {
 			return;
 		}
 		if (paused) this.logger.warn(`file still missing after ${DELETE_GRACE_MS / 60000} min → link paused: ${rec.path}`);
-		this.notify(`Linvau: “${rec.path.split("/").pop()}” was deleted, so its link was paused. It reactivates by itself if the file comes back.`);
+		this.notify(`LINVAU: “${rec.path.split("/").pop()}” was deleted, so its link was paused. It reactivates by itself if the file comes back.`);
 		this.refreshUi();
 	}
 
@@ -647,7 +668,7 @@ export default class LinvauPlugin extends Plugin {
 			delete rec.autoPaused;
 			await this.saveState();
 			this.logger.info(`file is back → link reactivated: ${file.path}`);
-			new Notice(`Linvau: “${file.basename}” is back, so its link is active again.`);
+			new Notice(`LINVAU: “${file.basename}” is back, so its link is active again.`);
 			this.sync.markDirty(file.path, "restored");
 			await this.sync.flush(file.path);
 		} catch (e) {
@@ -677,7 +698,7 @@ export default class LinvauPlugin extends Plugin {
 			const last = this.lastConflictNotice.get(rec.path) ?? 0;
 			if (now - last > 30 * 60_000) {
 				this.lastConflictNotice.set(rec.path, now);
-				this.notify(`Linvau: “${rec.path.split("/").pop()}” was changed on another device and differs from this copy. Run “Linvau: Resolve conflict” to choose which version stays published.`);
+				this.notify(`LINVAU: “${rec.path.split("/").pop()}” was changed on another device and differs from this copy. Run “LINVAU: Resolve conflict” to choose which version stays published.`);
 			}
 		}
 		this.refreshUi();
@@ -836,7 +857,7 @@ export default class LinvauPlugin extends Plugin {
 		rec.pendingEmbeds = payload.pendingEmbeds;
 		if (fresh.length) {
 			this.logger.warn(`${fresh.length} embedded note(s) not published until you approve them: ${rec.path}`);
-			this.notify(`Linvau: ${fresh.length} embedded note(s) in “${file.basename}” are not published. Right-click the note → “Embedded content…” to approve them.`);
+			this.notify(`LINVAU: ${fresh.length} embedded note(s) in “${file.basename}” are not published. Right-click the note → “Embedded content…” to approve them.`);
 		}
 		const sig = payload.skipped.join(" | ");
 		if (sig && this.lastSkipped.get(rec.path) !== sig) {
@@ -852,7 +873,7 @@ export default class LinvauPlugin extends Plugin {
 		const recs = Object.values(this.data.notes);
 		if (!recs.length) return;
 		if (!this.session.connected) {
-			this.logger.warn("reconcile skipped: this device is not connected to Linvau");
+			this.logger.warn("reconcile skipped: this device is not connected to LINVAU");
 			return;
 		}
 		let changed = 0, missing = 0, drift = 0;
@@ -907,6 +928,13 @@ export default class LinvauPlugin extends Plugin {
 			return true;
 		};
 
+		this.addCommand({ id: "ask-review", name: "Review current note before publishing (AI)…", icon: "sparkles",
+			checkCallback: (checking) => {
+				const f = this.app.workspace.getActiveFile();
+				if (!f || f.extension !== "md" || !this.askStatus?.available) return false;
+				if (!checking) void this.openAsk(f);
+				return true;
+			} });
 		this.addCommand({ id: "publish-current", name: "Publish current note (or sync now)", icon: "radio",
 			checkCallback: withActive((f) => void this.publish(f)) });
 		this.addCommand({ id: "copy-link", name: "Copy link of current note", icon: "link",
@@ -980,13 +1008,13 @@ export default class LinvauPlugin extends Plugin {
 
 	confirmUnpublish(f: { path: string }) {
 		this.confirm("Unpublish note?",
-			"The link will stop working and all published versions will be removed from Linvau. Your local note is not touched.",
+			"The link will stop working and all published versions will be removed from LINVAU. Your local note is not touched.",
 			"Unpublish", () => void this.unpublish(f));
 	}
 
 	/** Context menu (file explorer, tab header and editor right-click). Options depend on the link state. */
 	/**
-	 * Context menu (file explorer, tab header and editor right-click): one "Linvau" entry with a submenu,
+	 * Context menu (file explorer, tab header and editor right-click): one "LINVAU" entry with a submenu,
 	 * like Obsidian's own "Copy path ›". The header shows the live version (P8); options depend on the link
 	 * state and are grouped (publishing · sharing · access · link). Without submenu support (older versions,
 	 * some mobile builds) the same items are listed flat under that header.
@@ -994,7 +1022,7 @@ export default class LinvauPlugin extends Plugin {
 	private addMenuItems(menu: Menu, file: TFile) {
 		const rec = this.data.notes[file.path];
 		const review = rec?.mode === "REVIEW" ? ` · review${rec.pendingVersion ? ` (v${rec.pendingVersion} pending)` : ""}` : "";
-		const header = rec ? `Linvau · v${rec.version} · ${rec.state.toLowerCase()}${review}` : "Linvau";
+		const header = rec ? `LINVAU · v${rec.version} · ${rec.state.toLowerCase()}${review}` : "LINVAU";
 		let sub: Menu | null = null;
 		menu.addItem((i) => {
 			i.setSection("linvau").setTitle(header).setIcon("radio");
@@ -1006,11 +1034,12 @@ export default class LinvauPlugin extends Plugin {
 		const flat = !sub;
 		const add = (group: string, title: string, icon: string, fn: () => void, warning = false) =>
 			target.addItem((i) => {
-				i.setSection(flat ? "linvau" : group).setTitle(flat ? `Linvau: ${title}` : title.charAt(0).toUpperCase() + title.slice(1)).setIcon(icon).onClick(fn);
+				i.setSection(flat ? "linvau" : group).setTitle(flat ? `LINVAU: ${title}` : title.charAt(0).toUpperCase() + title.slice(1)).setIcon(icon).onClick(fn);
 				if (warning) i.setWarning(true);
 			});
 		const info = (text: string) => { if (!flat) target.addItem((i) => i.setSection("info").setTitle(text).setIcon("info").setDisabled(true)); };
 
+		if (this.askStatus?.available) add("publish", "review before publishing (AI)…", "sparkles", () => void this.openAsk(file));
 		if (!rec) {
 			add("publish", "publish note", "radio", () => void this.publish(file));
 			add("panel", "open sync panel", "activity", () => void this.openLogView());
@@ -1052,11 +1081,11 @@ export default class LinvauPlugin extends Plugin {
 	}
 
 	async publish(file: TFile) {
-		if (!(await this.ensureConnected("Publishing needs a free Linvau account."))) return;
+		if (!(await this.ensureConnected("Publishing needs a free LINVAU account."))) return;
 		const existing = this.data.notes[file.path];
 		if (existing && existing.state !== "ORPHAN") {
 			if (existing.state === "SUSPENDED") {
-				new Notice("Linvau: this link is paused. Use “Resume link” first.");
+				new Notice("LINVAU: this link is paused. Use “Resume link” first.");
 				return;
 			}
 			this.sync.markDirty(file.path, "manual");
@@ -1091,7 +1120,7 @@ export default class LinvauPlugin extends Plugin {
 			}
 		} catch (e) {
 			this.logger.error(`publish failed: ${errMsg(e)}`);
-			new Notice(`Linvau: ${errMsg(e)}`);
+			new Notice(`LINVAU: ${errMsg(e)}`);
 		}
 	}
 
@@ -1102,7 +1131,7 @@ export default class LinvauPlugin extends Plugin {
 			if (preview.bytes > MAX_NOTE_BYTES) {
 				const msg = `“${file.basename}” is ${Math.round(preview.bytes / 1024)} KB; the limit is ${MAX_NOTE_BYTES / 1024} KB (about 200 pages). Split it into several notes to publish it.`;
 				this.logger.warn(`not published, too large: ${file.path} (${Math.round(preview.bytes / 1024)} KB)`);
-				new Notice(`Linvau: ${msg}`, 12_000);
+				new Notice(`LINVAU: ${msg}`, 12_000);
 				return;
 			}
 			const created = await this.api.createNote(file.path, file.basename);
@@ -1122,7 +1151,7 @@ export default class LinvauPlugin extends Plugin {
 		} catch (e) {
 			if (this.handlePlanLimit(e)) return;
 			this.logger.error(`publish failed: ${errMsg(e)}`);
-			new Notice(`Linvau: ${errMsg(e)}`);
+			new Notice(`LINVAU: ${errMsg(e)}`);
 		}
 	}
 
@@ -1146,9 +1175,9 @@ export default class LinvauPlugin extends Plugin {
 		if (!rec) return;
 		try {
 			await navigator.clipboard.writeText(rec.url);
-			new Notice(`Linvau: link copied — v${rec.version}, ${rec.state.toLowerCase()}${rec.protected ? ", password-protected" : ""}`);
+			new Notice(`LINVAU: link copied — v${rec.version}, ${rec.state.toLowerCase()}${rec.protected ? ", password-protected" : ""}`);
 		} catch {
-			new Notice(`Linvau link: ${rec.url}`, 10_000);
+			new Notice(`LINVAU link: ${rec.url}`, 10_000);
 		}
 	}
 
@@ -1162,9 +1191,9 @@ export default class LinvauPlugin extends Plugin {
 			rec.state = "SUSPENDED";
 			await this.saveState();
 			this.logger.info(`link paused in ${fmtMs(Date.now() - t0)} (server ack): ${file.path}`);
-			new Notice("Linvau: link paused. Readers now see “paused by the author”.");
+			new Notice("LINVAU: link paused. Readers now see “paused by the author”.");
 		} catch (e) {
-			new Notice(`Linvau: ${errMsg(e)}`);
+			new Notice(`LINVAU: ${errMsg(e)}`);
 		}
 		this.refreshUi();
 	}
@@ -1180,9 +1209,9 @@ export default class LinvauPlugin extends Plugin {
 			this.logger.info(`link resumed: ${file.path}`);
 			this.sync.markDirty(file.path, "resume");
 			await this.sync.flush(file.path);
-			new Notice("Linvau: link active again (same link and QR).");
+			new Notice("LINVAU: link active again (same link and QR).");
 		} catch (e) {
-			if (!this.handlePlanLimit(e)) new Notice(`Linvau: ${errMsg(e)}`);
+			if (!this.handlePlanLimit(e)) new Notice(`LINVAU: ${errMsg(e)}`);
 		}
 		this.refreshUi();
 	}
@@ -1221,8 +1250,8 @@ export default class LinvauPlugin extends Plugin {
 			await this.saveState();
 			this.logger.info(`mode ${mode.toLowerCase()}${res.published ? ` (published v${res.published.version})` : pending === "discard" ? " (pending changes discarded)" : ""}: ${file.path}`);
 			new Notice(mode === "REVIEW"
-				? "Linvau: Review mode. Your saves wait as a pending version; readers see it only after “Publish revision”."
-				: `Linvau: Live mode. Every save is published right away.${res.published ? ` Version ${res.published.version} is live.` : ""}`);
+				? "LINVAU: Review mode. Your saves wait as a pending version; readers see it only after “Publish revision”."
+				: `LINVAU: Live mode. Every save is published right away.${res.published ? ` Version ${res.published.version} is live.` : ""}`);
 			if (mode === "LIVE") {
 				// Anything edited after the discarded or published version goes live now.
 				this.sync.markDirty(file.path, "live mode");
@@ -1230,8 +1259,8 @@ export default class LinvauPlugin extends Plugin {
 			}
 		} catch (e) {
 			new Notice(e instanceof ApiError && e.status === 404 && !e.code
-				? "Linvau: the server does not support Review mode yet (needs API 0.5.0)."
-				: `Linvau: ${errMsg(e)}`);
+				? "LINVAU: the server does not support Review mode yet (needs API 0.5.0)."
+				: `LINVAU: ${errMsg(e)}`);
 		}
 		this.refreshUi();
 	}
@@ -1244,7 +1273,7 @@ export default class LinvauPlugin extends Plugin {
 			const info = await this.api.review(rec.noteId);
 			rec.pendingVersion = info.pending?.version ?? null;
 			if (!info.pending) {
-				new Notice(`Linvau: nothing to publish. Readers already see your latest version (v${rec.version}).`);
+				new Notice(`LINVAU: nothing to publish. Readers already see your latest version (v${rec.version}).`);
 				this.refreshUi();
 				return;
 			}
@@ -1257,16 +1286,16 @@ export default class LinvauPlugin extends Plugin {
 						rec.lastSyncAt = Date.now();
 						await this.saveState();
 						this.logger.info(`revision published: v${res.version} live: ${file.path}`);
-						new Notice(`Linvau: version ${res.version} published. Readers with the page open see it within seconds.`);
+						new Notice(`LINVAU: version ${res.version} published. Readers with the page open see it within seconds.`);
 						this.refreshUi();
 						return true;
 					} catch (e) {
 						if (e instanceof ApiError && e.code === "pending_changed") {
-							new Notice("Linvau: the note changed while you were reviewing it. Showing the new changes.");
+							new Notice("LINVAU: the note changed while you were reviewing it. Showing the new changes.");
 							window.setTimeout(() => void this.openReview(file), 300);
 							return true;
 						}
-						new Notice(`Linvau: ${errMsg(e)}`);
+						new Notice(`LINVAU: ${errMsg(e)}`);
 						return false;
 					}
 				},
@@ -1274,8 +1303,8 @@ export default class LinvauPlugin extends Plugin {
 			}).open();
 		} catch (e) {
 			new Notice(e instanceof ApiError && e.status === 404 && !e.code
-				? "Linvau: the server does not support Review mode yet (needs API 0.5.0)."
-				: `Linvau: ${errMsg(e)}`);
+				? "LINVAU: the server does not support Review mode yet (needs API 0.5.0)."
+				: `LINVAU: ${errMsg(e)}`);
 		}
 	}
 
@@ -1295,9 +1324,9 @@ export default class LinvauPlugin extends Plugin {
 			rec.pendingVersion = null;
 			await this.saveState();
 			this.logger.info(`pending changes discarded (readers keep v${rec.version}): ${file.path}`);
-			new Notice("Linvau: pending changes discarded.");
+			new Notice("LINVAU: pending changes discarded.");
 		} catch (e) {
-			new Notice(`Linvau: ${errMsg(e)}`);
+			new Notice(`LINVAU: ${errMsg(e)}`);
 		}
 		this.refreshUi();
 	}
@@ -1313,15 +1342,15 @@ export default class LinvauPlugin extends Plugin {
 				await this.saveState();
 				this.logger.info(`password ${changed ? "changed" : "set"}: ${file.path}`);
 				new Notice(changed
-					? "Linvau: password changed. Readers must enter the new one."
-					: "Linvau: the link now asks for a password. Share it separately from the link.");
+					? "LINVAU: password changed. Readers must enter the new one."
+					: "LINVAU: the link now asks for a password. Share it separately from the link.");
 				this.refreshUi();
 				return true;
 			} catch (e) {
 				const code = e instanceof ApiError ? e.code : undefined;
 				new Notice(code === undefined && e instanceof ApiError && e.status === 404
-					? "Linvau: the server does not support passwords yet (needs API 0.4.0)."
-					: `Linvau: ${errMsg(e)}`);
+					? "LINVAU: the server does not support passwords yet (needs API 0.4.0)."
+					: `LINVAU: ${errMsg(e)}`);
 				return false;
 			}
 		}).open();
@@ -1341,9 +1370,9 @@ export default class LinvauPlugin extends Plugin {
 			rec.protected = false;
 			await this.saveState();
 			this.logger.info(`password removed: ${file.path}`);
-			new Notice("Linvau: password removed. The link opens for anyone who has it.");
+			new Notice("LINVAU: password removed. The link opens for anyone who has it.");
 		} catch (e) {
-			new Notice(`Linvau: ${errMsg(e)}`);
+			new Notice(`LINVAU: ${errMsg(e)}`);
 		}
 		this.refreshUi();
 	}
@@ -1359,7 +1388,7 @@ export default class LinvauPlugin extends Plugin {
 			await this.saveState();
 			await this.copyLink(rec);
 		} catch (e) {
-			new Notice(`Linvau: ${errMsg(e)}`);
+			new Notice(`LINVAU: ${errMsg(e)}`);
 		}
 	}
 
@@ -1371,7 +1400,7 @@ export default class LinvauPlugin extends Plugin {
 			await this.api.remove(rec.noteId);
 		} catch (e) {
 			if (!(e instanceof ApiError && e.status === 404)) {
-				new Notice(`Linvau: ${errMsg(e)}`);
+				new Notice(`LINVAU: ${errMsg(e)}`);
 				return;
 			}
 		}
@@ -1379,7 +1408,7 @@ export default class LinvauPlugin extends Plugin {
 		delete this.data.notes[file.path];
 		await this.saveState();
 		this.logger.info(`unpublished: ${file.path}`);
-		new Notice("Linvau: note unpublished.");
+		new Notice("LINVAU: note unpublished.");
 		this.refreshUi();
 	}
 
@@ -1430,9 +1459,9 @@ export default class LinvauPlugin extends Plugin {
 		};
 		try {
 			await navigator.clipboard.writeText(JSON.stringify(diag, null, 2));
-			new Notice("Linvau: diagnostics copied to clipboard.");
+			new Notice("LINVAU: diagnostics copied to clipboard.");
 		} catch (e) {
-			new Notice(`Linvau: could not copy (${errMsg(e)})`);
+			new Notice(`LINVAU: could not copy (${errMsg(e)})`);
 		}
 	}
 
@@ -1504,17 +1533,17 @@ export default class LinvauPlugin extends Plugin {
 		}
 		this.statusEl.toggle(true);
 		let text: string;
-		if (!this.session.connected) text = `Linvau · not connected · v${rec.version} live`;
-		else if (this.sync.isInFlight(f.path)) text = "Linvau · publishing…";
-		else if (rec.state === "SUSPENDED") text = `Linvau · paused · v${rec.version}`;
-		else if (this.pendingDeletes.has(f.path)) text = "Linvau · file removed · waiting before pausing";
-		else if (rec.state === "ORPHAN") text = "Linvau · file was deleted · link paused";
-		else if (rec.state === "CONFLICT") text = "Linvau · conflict · choose which version stays";
-		else if (rec.conflictSince) text = `Linvau · waiting for the vault sync (v${rec.serverVersion} from another device)`;
-		else if (rec.state === "ERROR") text = `Linvau · error · v${rec.version} live`;
-		else if (rec.mode === "REVIEW") text = `Linvau · v${rec.version} live · review${this.sync.isDirty(f.path) ? " · saving changes" : rec.pendingVersion ? ` · v${rec.pendingVersion} pending` : " · up to date"}`;
-		else if (this.sync.isDirty(f.path)) text = `Linvau · v${rec.version} live · changes pending`;
-		else text = `Linvau · v${rec.version} · ${ago(rec.lastSyncAt)}`;
+		if (!this.session.connected) text = `LINVAU · not connected · v${rec.version} live`;
+		else if (this.sync.isInFlight(f.path)) text = "LINVAU · publishing…";
+		else if (rec.state === "SUSPENDED") text = `LINVAU · paused · v${rec.version}`;
+		else if (this.pendingDeletes.has(f.path)) text = "LINVAU · file removed · waiting before pausing";
+		else if (rec.state === "ORPHAN") text = "LINVAU · file was deleted · link paused";
+		else if (rec.state === "CONFLICT") text = "LINVAU · conflict · choose which version stays";
+		else if (rec.conflictSince) text = `LINVAU · waiting for the vault sync (v${rec.serverVersion} from another device)`;
+		else if (rec.state === "ERROR") text = `LINVAU · error · v${rec.version} live`;
+		else if (rec.mode === "REVIEW") text = `LINVAU · v${rec.version} live · review${this.sync.isDirty(f.path) ? " · saving changes" : rec.pendingVersion ? ` · v${rec.pendingVersion} pending` : " · up to date"}`;
+		else if (this.sync.isDirty(f.path)) text = `LINVAU · v${rec.version} live · changes pending`;
+		else text = `LINVAU · v${rec.version} · ${ago(rec.lastSyncAt)}`;
 		const pending = rec.pendingEmbeds?.length ?? 0;
 		if (pending && rec.state !== "ORPHAN") text += ` · ${pending} embed${pending > 1 ? "s" : ""} pending`;
 		this.statusEl.setText(text);

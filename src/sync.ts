@@ -1,8 +1,8 @@
-import { Platform, TFile } from "obsidian";
+import { Notice, Platform, TFile } from "obsidian";
 import type LinvauPlugin from "./main";
 import { ApiError, isAuthLost } from "./api";
 import { errMsg, fmtMs } from "./util";
-import { MAX_NOTE_BYTES } from "./types";
+import { MAX_NOTE_BYTES, type NoteRecord } from "./types";
 
 const RETRY_DELAYS_MS = [5_000, 15_000, 60_000];
 
@@ -122,6 +122,38 @@ export class SyncEngine {
 		this.timers.clear();
 	}
 
+	/** Pro link options from the note's properties. Applied when they change; a refusal is reported once per session. */
+	private linkNotified = new Set<string>();
+	private async applyLink(rec: NoteRecord, link: { slug: string | null; indexable: boolean }) {
+		const sig = JSON.stringify(link);
+		const wanted = rec.linkSig === undefined ? (link.slug || link.indexable) : sig !== rec.linkSig;
+		if (!wanted) return;
+		try {
+			const body: { slug?: string | null; indexable?: boolean } = {};
+			const before = rec.linkSig ? JSON.parse(rec.linkSig) as { slug: string | null; indexable: boolean } : { slug: null, indexable: false };
+			if (link.slug !== before.slug) body.slug = link.slug;
+			if (link.indexable !== before.indexable) body.indexable = link.indexable;
+			if (!Object.keys(body).length) { rec.linkSig = sig; return; }
+			await this.plugin.api.setLink(rec.noteId, body);
+			rec.linkSig = sig;
+			this.linkNotified.delete(rec.noteId);
+			const note = await this.plugin.api.getNote(rec.noteId).catch(() => null);
+			if (note?.url) rec.url = note.url;
+			this.plugin.logger.info(`link options applied (${link.slug ?? "no custom name"}, ${link.indexable ? "indexable" : "not indexed"}): ${rec.path}`);
+			new Notice(link.slug ? `LINVAU: custom link ready — ${rec.url}` : "LINVAU: link options updated.");
+		} catch (e) {
+			const code = e instanceof ApiError ? e.code : "";
+			this.plugin.logger.warn(`link options not applied (${errMsg(e)}): ${rec.path}`);
+			if (this.linkNotified.has(rec.noteId)) return;
+			this.linkNotified.add(rec.noteId);
+			new Notice(code === "pro_required"
+				? "LINVAU: a custom link name and search indexing are Pro features. Your note stays published with its normal link."
+				: `LINVAU: ${errMsg(e)}`, 12_000);
+			// Not Pro: try again on the next save. Any other refusal (name taken, invalid) waits for the property to change.
+			if (code !== "pro_required") rec.linkSig = sig;
+		}
+	}
+
 	private settleDirty(path: string) {
 		const next = this.dirtyDuringFlight.get(path);
 		this.dirtyDuringFlight.delete(path);
@@ -168,6 +200,7 @@ export class SyncEngine {
 				this.settleDirty(path);
 				return;
 			}
+			await this.applyLink(rec, payload.link);
 			if (payload.hash === rec.hash && rec.state === "ACTIVE") {
 				plugin.logger.debug(`no content change (hash equal), skipped: ${path}`);
 				this.settleDirty(path);
@@ -277,7 +310,7 @@ export class SyncEngine {
 			} else {
 				this.retries.delete(path);
 				plugin.logger.error(`publish failed, giving up (${msg}): ${path}`);
-				plugin.notify(`Linvau: could not publish “${file.basename}”. ${msg}`);
+				plugin.notify(`LINVAU: could not publish “${file.basename}”. ${msg}`);
 			}
 			await plugin.saveState();
 		} finally {

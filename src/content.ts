@@ -38,6 +38,8 @@ export interface Payload {
 	style?: NoteStyle;
 	/** Language of the note (property linvau-lang), for screen readers and right-to-left scripts. */
 	lang?: string;
+	/** Link options from the properties linvau-slug and linvau-indexable (Pro). Not part of the content hash. */
+	link: { slug: string | null; indexable: boolean };
 }
 
 export interface NoteStyle { cssclasses: string[]; classes: string[]; css: string }
@@ -45,7 +47,7 @@ export interface NoteStyle { cssclasses: string[]; classes: string[]; css: strin
 export interface BuildOptions {
 	assetsEnabled: boolean;
 	approvedEmbeds: Set<string>;
-	/** Returns the Linvau note id if that vault path is published and active (for side-panel notes). */
+	/** Returns the LINVAU note id if that vault path is published and active (for side-panel notes). */
 	publishedNoteId: (path: string) => string | null;
 	/** Send the CSS snippet rules for the classes this note uses. */
 	stylesEnabled?: boolean;
@@ -420,6 +422,7 @@ export class ContentBuilder {
 			deps: [...deps],
 			...(style ? { style } : {}),
 			...(lang ? { lang } : {}),
+			link: linkOptions(props),
 		};
 	}
 
@@ -535,4 +538,12 @@ export class ContentBuilder {
 		}
 		return out;
 	}
+}
+
+/** Link options of a note, read from its properties: `linvau-slug: my-proposal`, `linvau-indexable: true`. */
+export function linkOptions(props: Record<string, unknown>): { slug: string | null; indexable: boolean } {
+	const sp = props["linvau-slug"];
+	const slug = typeof sp === "string" && sp.trim() ? sp.trim().toLowerCase() : null;
+	const ip = props["linvau-indexable"];
+	return { slug, indexable: ip === true || (typeof ip === "string" && ip.trim().toLowerCase() === "true") };
 }

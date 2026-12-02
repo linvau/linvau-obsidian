@@ -43,19 +43,19 @@ export class LinvauSettingTab extends PluginSettingTab {
 								.addButton((x) => x.setButtonText("Disconnect").setDisabled(d.current).onClick(async () => {
 									try {
 										await this.plugin.api.removeDevice(d.id);
-										new Notice(`Linvau: “${d.name}” disconnected.`);
+										new Notice(`LINVAU: “${d.name}” disconnected.`);
 										this.display();
-									} catch (e) { new Notice(`Linvau: ${errMsg(e)}`); }
+									} catch (e) { new Notice(`LINVAU: ${errMsg(e)}`); }
 								}));
 						}
 					} catch (e) {
-						new Notice(`Linvau: ${errMsg(e)}`);
+						new Notice(`LINVAU: ${errMsg(e)}`);
 					}
 				}));
 		} else {
 			new Setting(containerEl)
 				.setName("Not connected")
-				.setDesc("Publishing needs a free Linvau account. We send a 6-digit code to your email; no password.")
+				.setDesc("Publishing needs a free LINVAU account. We send a 6-digit code to your email; no password.")
 				.addButton((b) => b.setButtonText("Connect").setCta().onClick(async () => {
 					if (await this.plugin.ensureConnected()) this.display();
 				}));
@@ -70,14 +70,14 @@ export class LinvauSettingTab extends PluginSettingTab {
 					try {
 						const h = await this.plugin.api.health();
 						if (!session.connected) {
-							new Notice(`Linvau: server ${h.service} ${h.version} reachable. This device is not connected yet.`);
+							new Notice(`LINVAU: server ${h.service} ${h.version} reachable. This device is not connected yet.`);
 							return;
 						}
 						const me = await this.plugin.api.me();
-						new Notice(`Linvau: connected to ${h.service} ${h.version} as ${me.user?.email ?? me.owner}.`);
+						new Notice(`LINVAU: connected to ${h.service} ${h.version} as ${me.user?.email ?? me.owner}.`);
 						this.plugin.logger.info(`connection OK (${h.service} ${h.version})`);
 					} catch (e) {
-						new Notice(`Linvau: ${errMsg(e)}`);
+						new Notice(`LINVAU: ${errMsg(e)}`);
 						this.plugin.logger.error(`connection test failed: ${errMsg(e)}`);
 					}
 				}));
@@ -110,7 +110,7 @@ export class LinvauSettingTab extends PluginSettingTab {
 
 		new Setting(containerEl)
 			.setName("Publish note styles")
-			.setDesc("Readers see the CSS snippet rules that style the classes a note uses (cssclasses property or class=\"…\" in HTML). Only those rules are sent; the server keeps layout and text properties and drops anything that could affect the page around the note. Fonts from a curated list (Montserrat, Inter, Lora…) are served by Linvau.")
+			.setDesc("Readers see the CSS snippet rules that style the classes a note uses (cssclasses property or class=\"…\" in HTML). Only those rules are sent; the server keeps layout and text properties and drops anything that could affect the page around the note. Fonts from a curated list (Montserrat, Inter, Lora…) are served by LINVAU.")
 			.addToggle((t) =>
 				t.setValue(this.plugin.data.settings.publishStyles !== false).onChange(async (v) => {
 					this.plugin.data.settings.publishStyles = v;
@@ -136,13 +136,13 @@ export class LinvauSettingTab extends PluginSettingTab {
 		if (custom) adv.open = true;
 		new Setting(adv)
 			.setName("Server address")
-			.setDesc(`Development only. Leave it empty to use the Linvau server (${DEFAULT_API_BASE}). `
+			.setDesc(`Development only. Leave it empty to use the LINVAU server (${DEFAULT_API_BASE}). `
 				+ "Changing it disconnects this device: sessions belong to one server.")
 			.addText((t) => {
 				t.setPlaceholder(DEFAULT_API_BASE).setValue(custom);
 				t.inputEl.addEventListener("change", () => void this.setApiBase(t.getValue()));
 			})
-			.addExtraButton((b) => b.setIcon("rotate-ccw").setTooltip("Use the Linvau server").setDisabled(!custom)
+			.addExtraButton((b) => b.setIcon("rotate-ccw").setTooltip("Use the LINVAU server").setDisabled(!custom)
 				.onClick(() => void this.setApiBase("")));
 		if (custom) adv.createDiv({ cls: "setting-item-description mod-warning", text: `This device is using a development server: ${custom}` });
 	}
@@ -189,15 +189,15 @@ export class LinvauSettingTab extends PluginSettingTab {
 	private renderAccount(parent: HTMLElement) {
 		new Setting(parent).setName("Account").setHeading();
 		new Setting(parent).setName("Delete my account")
-			.setDesc("Permanently removes your account and every published note from Linvau. Your notes in Obsidian stay as they are.")
+			.setDesc("Permanently removes your account and every published note from LINVAU. Your notes in Obsidian stay as they are.")
 			.addButton((b) => b.setButtonText("Delete account…").setWarning().onClick(() => this.plugin.confirmDeleteAccount()));
 	}
 
 	private renderAbout(parent: HTMLElement) {
-		new Setting(parent).setName("About Linvau").setHeading();
+		new Setting(parent).setName("About LINVAU").setHeading();
 		const lang = this.plugin.deviceInfo().lang;
 		const s = new Setting(parent).setName("Terms, privacy and help")
-			.setDesc("The plugin is MIT-licensed; the Linvau service is proprietary. Linvau is not affiliated with Obsidian.");
+			.setDesc("The plugin is MIT-licensed; the LINVAU service is proprietary. LINVAU is not affiliated with Obsidian.");
 		const links = s.descEl.createDiv({ cls: "linvau-links" });
 		const a = (text: string, href: string) => { links.createEl("a", { text, href }); links.appendText(" · "); };
 		a("Terms", siteUrl("terms", lang));
@@ -210,15 +210,15 @@ export class LinvauSettingTab extends PluginSettingTab {
 	private async setApiBase(raw: string) {
 		const v = raw.trim().replace(/\/+$/, "");
 		const next = v === DEFAULT_API_BASE || LEGACY_API_BASES.includes(v) ? "" : v;
-		if (next && !/^https?:\/\/[^\s/]+/.test(next)) { new Notice("Linvau: enter a full address, like https://staging.example.com"); return; }
+		if (next && !/^https?:\/\/[^\s/]+/.test(next)) { new Notice("LINVAU: enter a full address, like https://staging.example.com"); return; }
 		if (next === this.plugin.data.settings.apiBase) return;
 		this.plugin.data.settings.apiBase = next;
 		await this.plugin.saveState();
-		this.plugin.logger.info(`server address set to ${next || "the Linvau server"}`);
+		this.plugin.logger.info(`server address set to ${next || "the LINVAU server"}`);
 		if (this.plugin.session.connected) {
 			this.plugin.session.clear("server address changed");
 			this.plugin.accountNotes = null;
-			new Notice("Linvau: server changed. Connect this device again to publish.");
+			new Notice("LINVAU: server changed. Connect this device again to publish.");
 		}
 		this.display();
 	}

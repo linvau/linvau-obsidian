@@ -1,4 +1,4 @@
-/* Linvau sync panel — uses Obsidian theme variables only */
+/* LINVAU sync panel — uses Obsidian theme variables only */
 .linvau-log { padding: var(--size-4-3); font-size: var(--font-ui-small); }
 .linvau-log h4 { margin: var(--size-4-4) 0 var(--size-4-2); }
 .linvau-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); gap: var(--size-4-2); }
@@ -27,7 +27,7 @@
 .linvau-time { color: var(--text-faint); }
 .linvau-orphan { margin-top: var(--size-4-1); display: flex; flex-wrap: wrap; gap: var(--size-4-2); align-items: center; }
 
-/* 0.1.5: Connect to Linvau */
+/* 0.1.5: Connect to LINVAU */
 .linvau-connect .linvau-code-input {
 	width: 100%;
 	font-size: 2em;
@@ -76,3 +76,13 @@
 
 .linvau-links { margin-top: 4px; }
 .linvau-links a { margin-right: 2px; }
+
+/* 0.10.0: review before publishing (AI) */
+.linvau-ask .linvau-ask-list { margin: 0 0 var(--size-4-2); padding-left: var(--size-4-5); font-size: var(--font-ui-small); }
+.linvau-ask .linvau-ask-list li.is-warn { color: var(--text-normal); }
+.linvau-ask .linvau-ask-list li.is-ok { color: var(--text-muted); }
+.linvau-ask .linvau-ask-q { width: 100%; resize: vertical; }
+.linvau-ask .linvau-ask-answer { white-space: pre-wrap; padding: var(--size-4-2); background: var(--background-secondary); border-radius: var(--radius-s); }
+.linvau-ask .linvau-ask-error { color: var(--text-error); }
+.linvau-ask .linvau-ask-partial { color: var(--text-warning, var(--color-orange)); font-size: var(--font-ui-small); }
+.linvau-ask .linvau-hidden { display: none; }

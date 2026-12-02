@@ -16,7 +16,7 @@ export class LinvauLogView extends ItemView {
 	}
 
 	getViewType() { return LOG_VIEW_TYPE; }
-	getDisplayText() { return "Linvau sync panel"; }
+	getDisplayText() { return "LINVAU sync panel"; }
 	getIcon() { return "radio"; }
 
 	async onOpen() {
@@ -166,7 +166,7 @@ export class LinvauLogView extends ItemView {
 		const notes = Object.values(plugin.data.notes);
 		contentEl.createEl("h4", { text: `Published notes in this vault (${notes.length})` });
 		if (!notes.length) {
-			contentEl.createDiv({ cls: "linvau-muted", text: "None yet. Open a note and run “Linvau: Publish current note”." });
+			contentEl.createDiv({ cls: "linvau-muted", text: "None yet. Open a note and run “LINVAU: Publish current note”." });
 		} else {
 			const list = contentEl.createDiv({ cls: "linvau-notes" });
 			for (const n of notes.sort((a, b) => (b.lastSyncAt ?? 0) - (a.lastSyncAt ?? 0))) {
