@@ -19,14 +19,16 @@ export class LinvauLogView extends ItemView {
 	getDisplayText() { return "LINVAU sync panel"; }
 	getIcon() { return "radio"; }
 
-	async onOpen() {
+	onOpen(): Promise<void> {
 		this.off = this.plugin.logger.onChange(() => this.requestRender());
 		this.registerInterval(window.setInterval(() => this.requestRender(), 30_000));
 		this.render();
+		return Promise.resolve();
 	}
 
-	async onClose() {
+	onClose(): Promise<void> {
 		this.off?.();
+		return Promise.resolve();
 	}
 
 	requestRender() {
@@ -76,9 +78,11 @@ export class LinvauLogView extends ItemView {
 				setIcon(i, icon);
 				b.createSpan({ text: label });
 				if (warning) b.addClass("mod-warning");
-				b.addEventListener("click", async () => {
+				b.addEventListener("click", () => {
 					actions.querySelectorAll("button").forEach((x) => (x.disabled = true));
-					try { await run(); } finally { actions.querySelectorAll("button").forEach((x) => (x.disabled = false)); }
+					void (async () => {
+						try { await run(); } finally { actions.querySelectorAll("button").forEach((x) => (x.disabled = false)); }
+					})();
 				});
 			};
 			if (r.state === "ACTIVE") act("Open", "external-link", () => { window.open(r.url, "_blank"); });

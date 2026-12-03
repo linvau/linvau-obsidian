@@ -1,16 +1,17 @@
+import tsparser from "@typescript-eslint/parser";
 import tseslint from "typescript-eslint";
+import { defineConfig } from "eslint/config";
 import obsidianmd from "eslint-plugin-obsidianmd";
-import globals from "globals";
 
-export default tseslint.config(
-	{ ignores: ["main.js", "node_modules/**", "*.mjs"] },
+export default defineConfig([
+	{ ignores: ["main.js", "node_modules/**", "*.mjs", "package.json", "package-lock.json", "versions.json", "manifest.json"] },
+	...obsidianmd.configs.recommended,
 	{
 		files: ["src/**/*.ts"],
+		extends: [...tseslint.configs.recommendedTypeChecked],
 		languageOptions: {
-			parser: tseslint.parser,
-			parserOptions: { project: "./tsconfig.json" },
-			globals: { ...globals.browser },
+			parser: tsparser,
+			parserOptions: { project: "./tsconfig.json", tsconfigRootDir: import.meta.dirname },
 		},
-		extends: [...obsidianmd.configs.recommended],
 	},
-);
+]);

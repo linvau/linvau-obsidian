@@ -1,5 +1,5 @@
 import { DeleteAccountModal } from "./deleteModal";
-import { Menu, Notice, Platform, Plugin, TAbstractFile, TFile, WorkspaceLeaf } from "obsidian";
+import { Menu, Notice, Platform, Plugin, TAbstractFile, TFile, WorkspaceLeaf, getLanguage } from "obsidian";
 import { ApiError, LinvauApi, isAuthLost, type AskStatus, type Billing, type RemoteNote } from "./api";
 import { ChoiceModal } from "./choiceModal";
 import { Logger } from "./logger";
@@ -159,7 +159,7 @@ export default class LinvauPlugin extends Plugin {
 			notes: raw?.notes ?? {},
 			// Samples from 0.0.1 measured from the first save of a session; they are not comparable.
 			latencies: (raw?.latencies ?? [])
-				.filter((l) => typeof (l as LatencySample).sinceLastSave === "number")
+				.filter((l) => typeof (l).sinceLastSave === "number")
 				// Samples recorded before 0.0.5 had no cause. Anything slower than a minute cannot be a
 				// normal online publish (max wait is ≤ 120 s but applies to session length, not to this
 				// measure), so it is kept but reported apart instead of silently dropped.
@@ -262,13 +262,13 @@ export default class LinvauPlugin extends Plugin {
 	watchForPro() {
 		this.proWatchUntil = Date.now() + 10 * 60_000;
 		if (this.proWatchTimer !== null) return;
-		this.proWatchTimer = window.setInterval(async () => {
+		this.proWatchTimer = window.setInterval(() => {
 			if (Date.now() > this.proWatchUntil || this.plan?.plan === "pro") {
 				if (this.proWatchTimer !== null) window.clearInterval(this.proWatchTimer);
 				this.proWatchTimer = null;
 				return;
 			}
-			await this.refreshPlan();
+			void this.refreshPlan();
 		}, 6000);
 		this.registerInterval(this.proWatchTimer);
 	}
@@ -739,7 +739,7 @@ export default class LinvauPlugin extends Plugin {
 
 	deviceInfo(): { name: string; platform: string; lang: string } {
 		const platform = Platform.isIosApp ? "ios" : Platform.isAndroidApp ? "android" : Platform.isMacOS ? "macos" : Platform.isWin ? "windows" : Platform.isLinux ? "linux" : "unknown";
-		const lang = (window.localStorage.getItem("language") || navigator.language || "en").slice(0, 2);
+		const lang = (getLanguage() || navigator.language || "en").slice(0, 2);
 		return { name: `${this.platformName()} · ${this.app.vault.getName()}`.slice(0, 60), platform, lang };
 	}
 
@@ -1156,7 +1156,7 @@ export default class LinvauPlugin extends Plugin {
 	}
 
 	/** Review what a published note brings along: attachments, embedded notes, side panel. */
-	async openEmbeds(file: TFile) {
+	openEmbeds(file: TFile) {
 		const rec = this.data.notes[file.path];
 		if (!rec) return;
 		new EmbedsModal(this.app, this, file,

@@ -28,7 +28,7 @@ function loadLogo(): Promise<HTMLImageElement> {
 export async function qrCanvas(url: string, size = 1024): Promise<HTMLCanvasElement> {
 	const { qr, n } = qrModules(url), quiet = 4, cell = Math.floor(size / (n + quiet * 2));
 	const px = cell * (n + quiet * 2);
-	const canvas = document.createElement("canvas");
+	const canvas = createEl("canvas");
 	canvas.width = canvas.height = px;
 	const ctx = canvas.getContext("2d")!;
 	ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, px, px);

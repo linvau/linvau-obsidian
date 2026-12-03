@@ -76,7 +76,7 @@ async function replaceAsync(text: string, re: RegExp, fn: (m: RegExpMatchArray) 
 	let last = 0;
 	for (const m of matches) {
 		out += text.slice(last, m.index) + (await fn(m));
-		last = m.index! + m[0].length;
+		last = m.index + m[0].length;
 	}
 	return out + text.slice(last);
 }
@@ -169,18 +169,18 @@ export class ContentBuilder {
 	 */
 	private async mermaidSvg(code: string): Promise<ArrayBuffer | null> {
 		try {
-			const mermaid = await loadMermaid();
+			const mermaid = (await loadMermaid()) as { render(id: string, code: string): Promise<string | { svg?: string }> };
 			const init = `%%{init: {"theme": "default", "htmlLabels": false, "flowchart": {"htmlLabels": false}}}%%\n`;
 			const id = `linvau-mmd-${Math.random().toString(36).slice(2)}`;
 			const out = await mermaid.render(id, init + code);
 			let svg = String(typeof out === "string" ? out : out?.svg ?? "");
-			document.getElementById(id)?.remove();
-			document.getElementById(`d${id}`)?.remove();
+			activeDocument.getElementById(id)?.remove();
+			activeDocument.getElementById(`d${id}`)?.remove();
 			if (!svg.startsWith("<svg")) return null;
 			if (!/xmlns="http:\/\/www.w3.org\/2000\/svg"/.test(svg)) svg = svg.replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg"');
 			// HTML entities are not valid in a standalone SVG file.
 			svg = svg.replace(/&nbsp;/g, "&#160;").replace(/<br>/g, "<br/>");
-			return new TextEncoder().encode(svg).buffer as ArrayBuffer;
+			return new TextEncoder().encode(svg).buffer;
 		} catch {
 			return null;
 		}
@@ -225,7 +225,7 @@ export class ContentBuilder {
 	isExcalidraw(f: TFile): boolean {
 		if (f.extension === "excalidraw" || f.path.endsWith(".excalidraw.md")) return true;
 		if (f.extension !== "md") return false;
-		const fm = this.app.metadataCache.getFileCache(f)?.frontmatter as Record<string, unknown> | undefined;
+		const fm = this.app.metadataCache.getFileCache(f)?.frontmatter;
 		return !!fm && "excalidraw-plugin" in fm;
 	}
 
@@ -251,7 +251,7 @@ export class ContentBuilder {
 				if (svg?.outerHTML) {
 					let text = svg.outerHTML;
 					if (!/xmlns=/.test(text)) text = text.replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg"');
-					return { ext: "svg", data: new TextEncoder().encode(text).buffer as ArrayBuffer };
+					return { ext: "svg", data: new TextEncoder().encode(text).buffer };
 				}
 			} catch { /* try PNG */ }
 			try {
@@ -509,7 +509,8 @@ export class ContentBuilder {
 			} else if (entry && typeof entry === "object") {
 				const o = entry as Record<string, unknown>;
 				title = typeof o.title === "string" ? o.title : "";
-				target = String(o.url ?? o.link ?? o.file ?? "");
+				const t = o.url ?? o.link ?? o.file;
+				target = typeof t === "string" ? t : "";
 			}
 			if (!target) continue;
 

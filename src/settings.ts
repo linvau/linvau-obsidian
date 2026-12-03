@@ -194,7 +194,7 @@ export class LinvauSettingTab extends PluginSettingTab {
 	}
 
 	private renderAbout(parent: HTMLElement) {
-		new Setting(parent).setName("About LINVAU").setHeading();
+		new Setting(parent).setName("About").setHeading();
 		const lang = this.plugin.deviceInfo().lang;
 		const s = new Setting(parent).setName("Terms, privacy and help")
 			.setDesc("The plugin is MIT-licensed; the LINVAU service is proprietary. LINVAU is not affiliated with Obsidian.");

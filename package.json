@@ -1,6 +1,6 @@
 {
   "name": "linvau-obsidian",
-  "version": "0.10.2",
+  "version": "0.10.3",
   "private": true,
   "description": "LINVAU plugin for Obsidian: publish notes as live links",
   "main": "main.js",
@@ -13,7 +13,6 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/node": "^22.0.0",
-    "builtin-modules": "^4.0.0",
     "esbuild": "^0.25.0",
     "eslint": "^10.16.0",
     "eslint-plugin-obsidianmd": "^0.6.0",
