@@ -9,7 +9,6 @@ Readers need no account and no Obsidian.
 1. In Obsidian: **Settings → Community plugins → Browse**, search for **LINVAU**, install and enable it.
 2. Open a note and run the command **LINVAU: Publish current note (or sync now)**. The first time, you connect with your email: we send you a 6-digit code, no password.
 
-*Before the plugin appears in the directory,* you can install it with [BRAT](https://github.com/TfTHacker/obsidian42-brat) using this repository.
 
 ## Plans
 
