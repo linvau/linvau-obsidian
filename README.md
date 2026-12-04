@@ -28,7 +28,7 @@ These are required by Obsidian's developer policies:
 - **Account required to publish.** Installing and exploring the plugin needs no account. Publishing needs a LINVAU account (email and a code; no password). Readers of your links never need one.
 - **Payment required for full access.** Pro is a paid subscription. The plugin does not process payments and never sees card data: it opens the payment page of **Creem** (our payment provider and merchant of record) in your browser. The plugin only receives your plan and subscription status from the LINVAU server.
 - **Network use.** Only the notes you choose to publish (and the attachments they embed) are sent to `api.linvau.com`; readers open them at `linvau.online`. The plugin also asks that server for your plan and subscription status. Nothing else in your vault is read or uploaded.
-- **AI review (optional, only when LINVAU switches it on for your account).** «Review current note before publishing (AI)…» runs automatic checks on your device and, only when you press «Analyse with AI» or «Ask», sends **the text of that one note** to the LINVAU server, which has it processed by **Cloudflare Workers AI** to produce the answer. The plugin asks for your consent the first time. LINVAU does not store the text or the answer and does not use them to train models. Pro includes a monthly allowance of questions; Free has a small trial.
+- **AI review (optional, only when LINVAU switches it on for your account).** «Review before publishing (AI)…» first asks who the note is for (a client, your team, the general public or students), runs automatic checks on your device and, only when you press «Analyse with AI» or «Ask», sends **the text of that one note** to the LINVAU server, which has it processed by **Cloudflare Workers AI** to produce the answer. The plugin asks for your consent the first time. LINVAU does not store the text or the answer and does not use them to train models. The answer includes a publish/review/do-not-publish verdict, a suggested summary for readers, sensitive data with what to do about it, and passages that audience may not follow. Pro includes a monthly allowance; Free has a small trial.
 - **Listen (audio, optional, only when LINVAU switches it on for your account).** If you turn on «Listen to note» for a published note, readers get a button that reads it aloud. The text of that published note is sent by the LINVAU server to **Cloudflare Workers AI** to generate the speech; the audio is cached on LINVAU's storage and deleted when the note changes, is unpublished or the account is deleted. Free accounts get a small number of conversions; replaying a saved audio is free. Nothing is sent from your device for this: it only switches the option.
 - **Properties (frontmatter) are removed on your device** before anything is sent.
 - **Local storage.** This device's session (a renewable token) is kept in Obsidian's local storage for the vault, never inside the vault, so it does not travel with sync or git.
@@ -48,6 +48,12 @@ linvau-audio: true           # readers get a «Listen» button (needs Listen ena
 ```
 
 Remove `linvau-slug` to go back to the random link. Your notes, plan and billing are also available in the web portal at `https://api.linvau.com/app`.
+
+## The panel
+
+Open it from the status bar or the command palette. It shows your account and plan, the actions for the open note (visit, copy link, QR code, pause, regenerate, review mode, embedded content, password, unpublish), the AI tools, the notes of this vault and the notes you published from your other devices. Sync metrics, the event log and diagnostics are hidden by default: turn on **Settings → Linvau → Show technical details** if support asks for them. «Copy diagnostics» and «Sync all» stay in the command palette.
+
+The QR code is drawn with round modules and the LINVAU wordmark in the centre, and can be copied or saved as PNG or SVG.
 
 ## Commands
 

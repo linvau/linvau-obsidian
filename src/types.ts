@@ -48,6 +48,10 @@ export interface LinvauSettings {
 	publishStyles: boolean;
 	/** The author agreed to send note text to the AI assistant (Review before publishing). */
 	askConsent?: boolean;
+	/** Audience chosen last time in the AI review window. */
+	askGoal?: "client" | "team" | "public" | "students";
+	/** Show metrics, diagnostics and the event log in the panel (for support). Off by default. */
+	showTechnical?: boolean;
 }
 
 export interface LatencySample {

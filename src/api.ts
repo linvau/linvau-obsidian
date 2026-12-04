@@ -41,10 +41,13 @@ export interface Billing {
 export type AskStatus =
 	| { available: false; reason?: string }
 	| { available: true; plan: "pro" | "free"; limit: number; used: number; remaining: number; trial: { limit: number; used: number; remaining: number }; maxTokens: number; resetsAt: string };
+export type AskGoal = "client" | "team" | "public" | "students";
 export interface AskReview {
-	summary: string; verdict: "ok" | "review";
+	summary: string; verdict: "ok" | "review" | "no";
+	/** API 0.20.0. An older server leaves these out. */
+	readerSummary?: string; verdictReason?: string;
 	clarity: { where: string; issue: string; suggestion: string }[];
-	sensitive: { where: string; what: string }[];
+	sensitive: { where: string; what: string; suggestion?: string }[];
 }
 export interface AskResult {
 	ok: boolean; mode: "review" | "question"; partial: boolean; result?: AskReview; answer?: string;
@@ -144,7 +147,7 @@ export class LinvauApi {
 
 	// ── ask about this note (API 0.18.0)
 	askStatus() { return this.authed<AskStatus>("GET", "/v1/ask/status"); }
-	ask(body: { title: string; markdown: string; mode: "review" | "question"; question?: string; lang?: string }) { return this.authed<AskResult>("POST", "/v1/ask", { body }); }
+	ask(body: { title: string; markdown: string; mode: "review" | "question"; question?: string; lang?: string; goal?: AskGoal }) { return this.authed<AskResult>("POST", "/v1/ask", { body }); }
 
 	// ── listen (API 0.19.0)
 	audioStatus() { return this.authed<AudioStatus>("GET", "/v1/audio/status"); }

@@ -92,10 +92,15 @@ export class LinvauLogView extends ItemView {
 		return b;
 	}
 
-	private section(parent: HTMLElement, icon: string, title: string): HTMLElement {
+	private section(parent: HTMLElement, icon: string, title: string, tip?: string): HTMLElement {
 		const head = parent.createDiv({ cls: "linvau-sec-head" });
 		setIcon(head.createSpan({ cls: "linvau-sec-icon" }), icon);
 		head.createEl("h4", { text: title });
+		if (tip) {
+			const info = head.createSpan({ cls: "linvau-sec-info", attr: { tabindex: "0", "aria-label": tip } });
+			setIcon(info, "info");
+			setTooltip(info, tip, { delay: 200 });
+		}
 		head.createDiv({ cls: "linvau-sec-line" });
 		return head;
 	}
@@ -117,7 +122,7 @@ export class LinvauLogView extends ItemView {
 	private renderAccount(root: HTMLElement) {
 		const { plugin } = this;
 		const logo = root.createDiv({ cls: "linvau-logo" });
-		logo.createEl("img", { cls: "linvau-logo-light", attr: { src: LOGO_FOR_LIGHT, alt: "LINVAU" } });
+		logo.createEl("img", { cls: "linvau-logo-light", attr: { src: LOGO_FOR_LIGHT, alt: "Linvau.com" } });
 		logo.createEl("img", { cls: "linvau-logo-dark", attr: { src: LOGO_FOR_DARK, alt: "" } });
 
 		const acct = root.createDiv({ cls: `linvau-account ${plugin.session.connected ? "is-ok" : "is-bad"}` });
@@ -168,6 +173,9 @@ export class LinvauLogView extends ItemView {
 		this.badge(meta, state === "ACTIVE" ? "LIVE" : state, state === "ACTIVE" ? "radio" : state === "SUSPENDED" ? "pause" : undefined);
 		if (review) this.badge(meta, "REVIEW", "eye");
 		meta.createSpan({ cls: "linvau-muted", text: `v${rec.version} · ${ago(rec.lastSyncAt)}${rec.protected ? " · password" : ""}` });
+		if (rec.state !== "ORPHAN") {
+			this.button(meta, { label: "Visit", icon: "external-link", tip: "Opens the public link in your browser, as a reader sees it.", cls: "linvau-open linvau-small", onClick: () => plugin.openLink(rec) });
+		}
 		if (review) {
 			card.createDiv({
 				cls: "linvau-review-note",
@@ -191,7 +199,6 @@ export class LinvauLogView extends ItemView {
 		const live = rec.state !== "ORPHAN" && rec.state !== "CONFLICT";
 
 		if (rec.state !== "ORPHAN") {
-			this.button(group(""), { label: "Open link", icon: "external-link", tip: "Opens the public link in your browser, as a reader sees it.", cls: "linvau-open", onClick: () => plugin.openLink(rec) });
 			const links = group("Link");
 			this.button(links, { label: "Copy link", icon: "link", tip: "Copies the public link to the clipboard so you can share it.", onClick: () => plugin.copyLink(rec) });
 			this.button(links, { label: "QR code", icon: "qr-code", tip: "Shows a QR code of the link, to print or show on a screen.", onClick: () => plugin.showQr(file) });
@@ -299,25 +306,22 @@ export class LinvauLogView extends ItemView {
 	private renderOtherNotes(root: HTMLElement) {
 		const { plugin } = this;
 		const others = plugin.otherNotes();
-		const head = this.section(root, "laptop", plugin.accountNotes ? `On other devices or vaults (${others.length})` : "On other devices or vaults");
-		const refresh = head.createEl("button", { cls: "clickable-icon linvau-sec-action", attr: { "aria-label": "Refresh from the account" } });
+		const tip = "Notes you published from another computer, phone or vault. They are not in this vault, so they can only be edited from the device that has the file. From here you can open their link, copy it, pause it or unpublish it.";
+		const head = this.section(root, "laptop", plugin.accountNotes && others.length ? `Notes from your other devices (${others.length})` : "Notes from your other devices", tip);
+		const refresh = head.createEl("button", { cls: "clickable-icon linvau-sec-action", attr: { "aria-label": "Refresh from your account" } });
 		setIcon(refresh, "refresh-cw");
-		setTooltip(refresh, "Asks your account again which notes are published from other devices.", { delay: 300 });
+		setTooltip(refresh, "Checks your account again for notes published from other devices.", { delay: 300 });
 		refresh.addEventListener("click", () => {
 			refresh.disabled = true;
 			void plugin.syncRegistry("manual").finally(() => { refresh.disabled = false; });
 		});
 
 		if (!plugin.accountNotes) {
-			root.createDiv({ cls: "linvau-muted", text: "Not read from the account yet. Use the refresh button to check now." });
+			root.createDiv({ cls: "linvau-muted", text: "Not checked yet. Use the refresh button to check now." });
 			return;
 		}
-		root.createDiv({
-			cls: "linvau-muted",
-			text: `Their files are not on this device: you can open, pause or unpublish the link, but edits only come from the device that has the file. Checked ${ago(plugin.accountCheckedAt)}.`,
-		});
 		if (!others.length) {
-			root.createDiv({ cls: "linvau-muted", text: "Every published note of your account is in this vault." });
+			root.createDiv({ cls: "linvau-muted", text: "All your published notes are in this vault." });
 			return;
 		}
 		const list = root.createDiv({ cls: "linvau-notes linvau-others" });
@@ -414,7 +418,7 @@ export class LinvauLogView extends ItemView {
 		}
 		this.renderNotes(contentEl);
 		if (plugin.session.connected) this.renderOtherNotes(contentEl);
-		this.renderTechnical(contentEl);
+		if (plugin.data.settings.showTechnical) this.renderTechnical(contentEl);
 		if (wasOpen) contentEl.querySelector<HTMLDetailsElement>("details.linvau-advanced")?.setAttribute("open", "");
 	}
 }

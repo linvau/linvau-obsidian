@@ -89,7 +89,6 @@
 
 /* 0.11.0: redesigned panel */
 .linvau-log .linvau-logo { display: flex; justify-content: center; padding: var(--size-4-1) 0 var(--size-4-3); }
-.linvau-log .linvau-logo img { height: 28px; width: auto; }
 .linvau-log .linvau-logo-dark { display: none; }
 .theme-dark .linvau-log .linvau-logo-light { display: none; }
 .theme-dark .linvau-log .linvau-logo-dark { display: block; }
@@ -113,7 +112,6 @@
 .linvau-log .linvau-group { margin-top: var(--size-4-2); }
 .linvau-log .linvau-group-label { font-size: var(--font-ui-smaller); color: var(--text-faint); text-transform: uppercase; letter-spacing: 0.05em; }
 .linvau-log .linvau-btn { display: inline-flex; align-items: center; gap: var(--size-4-1); }
-.linvau-log .linvau-btn.linvau-open { border-color: var(--interactive-accent); color: var(--interactive-accent); background: transparent; }
 .linvau-log .linvau-btn.linvau-small { font-size: var(--font-ui-smaller); padding: var(--size-2-1) var(--size-4-2); height: auto; }
 .linvau-log .linvau-badge { display: inline-flex; align-items: center; gap: 2px; font-weight: var(--font-semibold); }
 .linvau-log .linvau-badge-icon svg { width: 11px; height: 11px; }
@@ -131,3 +129,25 @@
 .linvau-log .linvau-ai-text { flex: 1; min-width: 160px; }
 .linvau-log .linvau-ai-title { font-weight: var(--font-semibold); }
 .linvau-log .linvau-quota { margin-top: var(--size-4-1); }
+.linvau-log .linvau-sec-info { display: inline-flex; color: var(--text-faint); cursor: help; }
+.linvau-log .linvau-sec-info svg { width: 14px; height: 14px; }
+.linvau-log .linvau-card-meta .linvau-btn { margin-left: var(--size-2-1); }
+/* "Visit": outline drawn with a shadow, as Obsidian buttons do (a bare border colour has no width and showed as a link) */
+.linvau-log .linvau-btn.linvau-open { background: transparent; box-shadow: inset 0 0 0 1px var(--interactive-accent); color: var(--interactive-accent); font-weight: var(--font-semibold); }
+.linvau-log .linvau-btn.linvau-open:hover { background: var(--background-modifier-hover); }
+.linvau-log .linvau-logo img { width: min(300px, 100%); height: auto; }
+
+/* 0.12.0: AI review window */
+.linvau-ask .linvau-chips { display: flex; flex-wrap: wrap; gap: var(--size-4-2); margin-bottom: var(--size-4-1); }
+.linvau-ask .linvau-chip { border-radius: 999px; padding: var(--size-2-1) var(--size-4-3); height: auto; }
+.linvau-ask .linvau-chip.is-on { background: var(--interactive-accent); color: var(--text-on-accent); box-shadow: none; }
+.linvau-ask .linvau-sem { display: flex; align-items: center; flex-wrap: wrap; gap: var(--size-4-2); padding: var(--size-4-2) var(--size-4-3); border-radius: var(--radius-m); margin-bottom: var(--size-4-2); }
+.linvau-ask .linvau-sem-icon { display: inline-flex; }
+.linvau-ask .linvau-sem-icon svg { width: 18px; height: 18px; }
+.linvau-ask .linvau-sem.is-ok { background: rgba(var(--color-green-rgb), 0.14); }
+.linvau-ask .linvau-sem.is-ok b, .linvau-ask .linvau-sem.is-ok .linvau-sem-icon { color: var(--color-green); }
+.linvau-ask .linvau-sem.is-review { background: rgba(var(--color-orange-rgb), 0.16); }
+.linvau-ask .linvau-sem.is-review b, .linvau-ask .linvau-sem.is-review .linvau-sem-icon { color: var(--color-orange); }
+.linvau-ask .linvau-sem.is-no { background: rgba(var(--color-red-rgb), 0.14); }
+.linvau-ask .linvau-sem.is-no b, .linvau-ask .linvau-sem.is-no .linvau-sem-icon { color: var(--color-red); }
+.linvau-ask .linvau-ask-summary { padding: var(--size-4-2) var(--size-4-3); border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-secondary); font-style: italic; user-select: text; }

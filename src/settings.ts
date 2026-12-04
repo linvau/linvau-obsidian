@@ -116,6 +116,16 @@ export class LinvauSettingTab extends PluginSettingTab {
 				}));
 
 		new Setting(containerEl)
+			.setName("Show technical details")
+			.setDesc("Adds sync metrics, the event log and diagnostics to the bottom of the LINVAU panel. Only needed when support asks for them.")
+			.addToggle((t) =>
+				t.setValue(this.plugin.data.settings.showTechnical === true).onChange(async (v) => {
+					this.plugin.data.settings.showTechnical = v;
+					await this.plugin.saveState();
+					this.plugin.refreshUi();
+				}));
+
+		new Setting(containerEl)
 			.setName("Verbose log")
 			.setDesc("Also log every save event and skipped (unchanged) syncs.")
 			.addToggle((t) =>

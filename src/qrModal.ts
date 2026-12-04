@@ -4,16 +4,61 @@ import { QR_LOGO } from "./qrLogo";
 
 /**
  * QR code of a link (PRD 6.8). It encodes the share link, so it survives edits and pauses and stops
- * working only when the link is regenerated or unpublished. Since 0.9.0 it carries the LINVAU wordmark in the
- * centre; error correction level H (30 %) keeps it readable, and the logo covers about 4 % of the code.
+ * working only when the link is regenerated or unpublished. Design (0.12.0): round data modules, rounded square
+ * position markers, the LINVAU ink colour, and the wordmark on a clear white area in the centre. Error correction
+ * level H (30 %) keeps it readable; the clear area covers about 5 % of the code.
  */
-const LOGO_SHARE = 0.30; // logo width as a share of the code (without the quiet zone)
+const INK = "#1a1820";
+const LOGO_SHARE = 0.30; // wordmark width as a share of the code (without the quiet zone)
+const DOT = 0.44;        // radius of a data dot, in modules (0.5 would make neighbours touch)
+const QUIET = 4;
 
-function qrModules(url: string) {
+interface Layout {
+	n: number;
+	dots: [number, number][];
+	/** Clear area in module coordinates, and the wordmark inside it. */
+	clear: { x: number; y: number; w: number; h: number };
+	logo: { x: number; y: number; w: number; h: number };
+}
+
+function layout(url: string): Layout {
 	const qr = qrcode(0, "H");
 	qr.addData(url);
 	qr.make();
-	return { qr, n: qr.getModuleCount() };
+	const n = qr.getModuleCount();
+	const lw = Math.max(Math.round(n * LOGO_SHARE), 9), lh = lw * QR_LOGO.height / QR_LOGO.width;
+	// Clear area snapped to whole modules, centred, with one module of margin around the wordmark.
+	const cw = Math.ceil(lw) + 2, ch = Math.ceil(lh) + 2;
+	const cx = Math.floor((n - cw) / 2), cy = Math.floor((n - ch) / 2);
+	const inFinder = (r: number, c: number) => (r < 8 && c < 8) || (r < 8 && c >= n - 8) || (r >= n - 8 && c < 8);
+	const dots: [number, number][] = [];
+	for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+		if (!qr.isDark(r, c) || inFinder(r, c)) continue;
+		if (c >= cx && c < cx + cw && r >= cy && r < cy + ch) continue;
+		dots.push([c, r]);
+	}
+	return { n, dots, clear: { x: cx, y: cy, w: cw, h: ch }, logo: { x: cx + (cw - lw) / 2, y: cy + (ch - lh) / 2, w: lw, h: lh } };
+}
+
+/** Path of a rounded rectangle (hand-built: Path2D.roundRect is missing in older mobile WebViews). */
+function rr(x: number, y: number, w: number, h: number, r: number): string {
+	return `M${x + r} ${y}h${w - 2 * r}a${r} ${r} 0 0 1 ${r} ${r}v${h - 2 * r}a${r} ${r} 0 0 1 ${-r} ${r}h${-(w - 2 * r)}a${r} ${r} 0 0 1 ${-r} ${-r}v${-(h - 2 * r)}a${r} ${r} 0 0 1 ${r} ${-r}z`;
+}
+
+/** The three position markers: a thick rounded frame and a solid rounded square inside it. */
+function finderPath(n: number): string {
+	let d = "";
+	for (const [fx, fy] of [[0, 0], [n - 7, 0], [0, n - 7]]) {
+		d += rr(fx, fy, 7, 7, 1.7) + rr(fx + 1, fy + 1, 5, 5, 0.9); // frame (even-odd: the second path is the hole)
+		d += rr(fx + 2, fy + 2, 3, 3, 0.7);
+	}
+	return d;
+}
+
+/** Path of every data dot, as one string. */
+function dotsPath(dots: [number, number][]): string {
+	const r = DOT;
+	return dots.map(([c, rw]) => `M${c + 0.5 - r} ${rw + 0.5}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0z`).join("");
 }
 
 function loadLogo(): Promise<HTMLImageElement> {
@@ -26,37 +71,28 @@ function loadLogo(): Promise<HTMLImageElement> {
 }
 
 export async function qrCanvas(url: string, size = 1024): Promise<HTMLCanvasElement> {
-	const { qr, n } = qrModules(url), quiet = 4, cell = Math.floor(size / (n + quiet * 2));
-	const px = cell * (n + quiet * 2);
+	const L = layout(url), total = L.n + QUIET * 2, cell = Math.floor(size / total), px = cell * total;
 	const canvas = createEl("canvas");
 	canvas.width = canvas.height = px;
 	const ctx = canvas.getContext("2d")!;
 	ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, px, px);
-	ctx.fillStyle = "#000000";
-	for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) ctx.fillRect((c + quiet) * cell, (r + quiet) * cell, cell, cell);
+	ctx.save();
+	ctx.scale(cell, cell); ctx.translate(QUIET, QUIET);
+	ctx.fillStyle = INK;
+	ctx.fill(new Path2D(finderPath(L.n)), "evenodd");
+	ctx.fill(new Path2D(dotsPath(L.dots)));
+	ctx.restore();
 	try {
 		const logo = await loadLogo();
-		const w = Math.round(n * cell * LOGO_SHARE), h = Math.round(w * QR_LOGO.height / QR_LOGO.width);
-		ctx.drawImage(logo, Math.round((px - w) / 2), Math.round((px - h) / 2), w, h);
-	} catch { /* without the logo the code is still valid */ }
+		ctx.drawImage(logo, (L.logo.x + QUIET) * cell, (L.logo.y + QUIET) * cell, L.logo.w * cell, L.logo.h * cell);
+	} catch { /* without the wordmark the code is still valid */ }
 	return canvas;
 }
 
-/** The same code as a vector image (the logo is embedded as an image). */
+/** The same code as a vector image (the wordmark is embedded as an image). */
 export function qrSvg(url: string): string {
-	const { qr, n } = qrModules(url), quiet = 4, total = n + quiet * 2;
-	let d = "";
-	for (let r = 0; r < n; r++) {
-		let c = 0;
-		while (c < n) {
-			if (!qr.isDark(r, c)) { c++; continue; }
-			let e = c; while (e < n && qr.isDark(r, e)) e++;
-			d += `M${c + quiet} ${r + quiet}h${e - c}v1h${c - e}z`;
-			c = e;
-		}
-	}
-	const w = n * LOGO_SHARE, h = w * QR_LOGO.height / QR_LOGO.width;
-	return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${total} ${total}" width="1024" height="1024" shape-rendering="crispEdges"><rect width="${total}" height="${total}" fill="#fff"/><path d="${d}" fill="#000"/><image href="${QR_LOGO.src}" x="${(total - w) / 2}" y="${(total - h) / 2}" width="${w}" height="${h}"/></svg>`;
+	const L = layout(url), total = L.n + QUIET * 2;
+	return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${total} ${total}" width="1024" height="1024"><rect width="${total}" height="${total}" fill="#fff"/><g transform="translate(${QUIET} ${QUIET})" fill="${INK}"><path fill-rule="evenodd" d="${finderPath(L.n)}"/><path d="${dotsPath(L.dots)}"/><image href="${QR_LOGO.src}" x="${L.logo.x}" y="${L.logo.y}" width="${L.logo.w}" height="${L.logo.h}"/></g></svg>`;
 }
 
 const pngOf = (canvas: HTMLCanvasElement) => new Promise<Blob>((ok, fail) => canvas.toBlob((b) => (b ? ok(b) : fail(new Error("PNG not available"))), "image/png"));
