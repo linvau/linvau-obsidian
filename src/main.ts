@@ -1,6 +1,6 @@
 import { DeleteAccountModal } from "./deleteModal";
 import { Menu, Notice, Platform, Plugin, TAbstractFile, TFile, WorkspaceLeaf, getLanguage } from "obsidian";
-import { ApiError, LinvauApi, isAuthLost, type AskStatus, type Billing, type RemoteNote } from "./api";
+import { ApiError, LinvauApi, isAuthLost, type AskStatus, type AudioStatus, type Billing, type RemoteNote } from "./api";
 import { ChoiceModal } from "./choiceModal";
 import { Logger } from "./logger";
 import { LinvauLogView, LOG_VIEW_TYPE } from "./logView";
@@ -41,6 +41,8 @@ export default class LinvauPlugin extends Plugin {
 	plan: Billing | null = null;
 	/** Whether "Review before publishing" is switched on for this account (API 0.18.0). Null until asked, or when disconnected. */
 	askStatus: AskStatus | null = null;
+	/** Whether "Listen" (text to audio) is available, and how many conversions the account has left (API 0.19.0). Null until asked, or when disconnected. */
+	audioStatus: AudioStatus | null = null;
 	private lastPlanNotice = 0;
 	private proWatchUntil = 0;
 	private proWatchTimer: number | null = null;
@@ -137,7 +139,8 @@ export default class LinvauPlugin extends Plugin {
 			void this.ensureLogView();
 			// AI review availability: at startup and every 10 minutes (it can change without the author doing anything).
 			void this.refreshAsk();
-			this.registerInterval(window.setInterval(() => void this.refreshAsk(), 10 * 60_000));
+			void this.refreshAudio();
+			this.registerInterval(window.setInterval(() => { void this.refreshAsk(); void this.refreshAudio(); }, 10 * 60_000));
 			// Other devices may publish, rename or unpublish notes: refresh the shared registry regularly.
 			this.registerInterval(window.setInterval(() => void this.syncRegistry("periodic"), REGISTRY_INTERVAL_MS));
 		});
@@ -237,6 +240,7 @@ export default class LinvauPlugin extends Plugin {
 			}
 			this.refreshUi();
 			void this.refreshAsk();
+			void this.refreshAudio();
 			return b;
 		} catch (e) {
 			this.logger.warn(`could not read the plan: ${errMsg(e)}`);
@@ -249,6 +253,40 @@ export default class LinvauPlugin extends Plugin {
 		if (!this.session.connected) { this.askStatus = null; return; }
 		try { this.askStatus = await this.api.askStatus(); }
 		catch (e) { this.askStatus = null; this.logger.warn(`AI review status: ${errMsg(e)}`); }
+	}
+
+	/** Asks the server whether "Listen" is available. An old server (404) or any error just hides it. */
+	async refreshAudio(): Promise<void> {
+		if (!this.session.connected) { this.audioStatus = null; return; }
+		try { this.audioStatus = await this.api.audioStatus(); }
+		catch (e) { this.audioStatus = null; this.logger.warn(`Listen status: ${errMsg(e)}`); }
+		this.refreshUi();
+	}
+
+	/** Turns "Listen" on or off for a note. If the note already has the property linvau-audio, it is kept in step so the next save does not undo the choice. */
+	async toggleAudio(file: TFile) {
+		const rec = this.data.notes[file.path];
+		if (!rec) return;
+		const next = !rec.audioEnabled;
+		try {
+			await this.api.setAudio(rec.noteId, next);
+			rec.audioEnabled = next;
+			await this.saveState();
+			if (this.app.metadataCache.getFileCache(file)?.frontmatter?.["linvau-audio"] !== undefined) {
+				await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => { fm["linvau-audio"] = next; });
+			}
+			this.logger.info(`listen ${next ? "on" : "off"}: ${file.path}`);
+			new Notice(next ? "LINVAU: readers can now listen to this note." : "LINVAU: listening is off for this note. The saved audio was removed.");
+			void this.refreshAudio();
+		} catch (e) {
+			new Notice(e instanceof ApiError && e.code === "audio_disabled" ? "LINVAU: listening is not available yet." : `LINVAU: ${errMsg(e)}`);
+		}
+		this.refreshUi();
+	}
+
+	/** Opens the public link of a note in the browser. */
+	openLink(rec: NoteRecord | undefined) {
+		if (rec?.url) openExternal(rec.url);
 	}
 
 	async openAsk(file: TFile) {
@@ -379,6 +417,7 @@ export default class LinvauPlugin extends Plugin {
 			if (typeof r.protected === "boolean") rec.protected = r.protected;
 			// Review mode and pending version, possibly changed on another device (API 0.5.0).
 			if (r.mode) rec.mode = r.mode;
+			if (typeof r.audioEnabled === "boolean") rec.audioEnabled = r.audioEnabled;
 			if (r.pendingVersion !== undefined) rec.pendingVersion = r.pendingVersion;
 			// A revision published from another device with the content this device already has.
 			if (r.hash && r.hash === rec.hash && r.version > rec.version) rec.version = r.version;
@@ -1067,6 +1106,7 @@ export default class LinvauPlugin extends Plugin {
 			}
 			const n = rec.pendingEmbeds?.length ?? 0;
 			add("publish", `embedded content…${n ? ` (${n} pending)` : ""}`, "layers", () => void this.openEmbeds(file));
+			add("share", "open link", "external-link", () => this.openLink(rec));
 			add("share", "copy link", "link", () => void this.copyLink(rec));
 			add("share", "QR code…", "qr-code", () => this.showQr(file));
 			add("link", "pause link", "pause", () => void this.suspend(file));
@@ -1077,6 +1117,7 @@ export default class LinvauPlugin extends Plugin {
 		}
 		add("link", "regenerate link…", "rotate-ccw", () => this.confirmRegenerate(file));
 		add("link", "unpublish…", "x-circle", () => this.confirmUnpublish(file), true);
+		if (this.plan?.plan === "free" && this.plan.enforced) add("pro", "go Pro…", "crown", () => void this.openUpgrade());
 		add("panel", "open sync panel", "activity", () => void this.openLogView());
 	}
 
@@ -1308,7 +1349,7 @@ export default class LinvauPlugin extends Plugin {
 		}
 	}
 
-	private confirmDiscard(file: TFile) {
+	confirmDiscard(file: TFile) {
 		const rec = this.data.notes[file.path];
 		if (!rec) return;
 		this.confirm("Discard pending changes?",
@@ -1356,7 +1397,7 @@ export default class LinvauPlugin extends Plugin {
 		}).open();
 	}
 
-	private confirmRemovePassword(file: TFile) {
+	confirmRemovePassword(file: TFile) {
 		this.confirm("Remove the password?",
 			"Anyone who has the link will be able to open the note again, without a password.",
 			"Remove password", () => void this.removePassword(file));

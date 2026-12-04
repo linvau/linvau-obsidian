@@ -1,6 +1,6 @@
 {
   "name": "linvau-obsidian",
-  "version": "0.10.3",
+  "version": "0.11.0",
   "private": true,
   "description": "LINVAU plugin for Obsidian: publish notes as live links",
   "main": "main.js",

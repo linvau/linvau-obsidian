@@ -29,6 +29,7 @@ These are required by Obsidian's developer policies:
 - **Payment required for full access.** Pro is a paid subscription. The plugin does not process payments and never sees card data: it opens the payment page of **Creem** (our payment provider and merchant of record) in your browser. The plugin only receives your plan and subscription status from the LINVAU server.
 - **Network use.** Only the notes you choose to publish (and the attachments they embed) are sent to `api.linvau.com`; readers open them at `linvau.online`. The plugin also asks that server for your plan and subscription status. Nothing else in your vault is read or uploaded.
 - **AI review (optional, only when LINVAU switches it on for your account).** «Review current note before publishing (AI)…» runs automatic checks on your device and, only when you press «Analyse with AI» or «Ask», sends **the text of that one note** to the LINVAU server, which has it processed by **Cloudflare Workers AI** to produce the answer. The plugin asks for your consent the first time. LINVAU does not store the text or the answer and does not use them to train models. Pro includes a monthly allowance of questions; Free has a small trial.
+- **Listen (audio, optional, only when LINVAU switches it on for your account).** If you turn on «Listen to note» for a published note, readers get a button that reads it aloud. The text of that published note is sent by the LINVAU server to **Cloudflare Workers AI** to generate the speech; the audio is cached on LINVAU's storage and deleted when the note changes, is unpublished or the account is deleted. Free accounts get a small number of conversions; replaying a saved audio is free. Nothing is sent from your device for this: it only switches the option.
 - **Properties (frontmatter) are removed on your device** before anything is sent.
 - **Local storage.** This device's session (a renewable token) is kept in Obsidian's local storage for the vault, never inside the vault, so it does not travel with sync or git.
 - **Closed-source service.** This plugin is MIT-licensed. The LINVAU server that stores and serves published notes is proprietary.
@@ -43,6 +44,7 @@ Add these properties to a note. They are applied when the note is saved; a refus
 ```yaml
 linvau-slug: my-proposal     # the link becomes …/n/my-proposal (the old one stops working)
 linvau-indexable: true       # search engines may index the note (not for password-protected notes)
+linvau-audio: true           # readers get a «Listen» button (needs Listen enabled for your account)
 ```
 
 Remove `linvau-slug` to go back to the random link. Your notes, plan and billing are also available in the web portal at `https://api.linvau.com/app`.

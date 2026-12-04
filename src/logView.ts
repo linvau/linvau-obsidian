@@ -1,12 +1,26 @@
-import { ItemView, WorkspaceLeaf, setIcon } from "obsidian";
+import { ItemView, TFile, WorkspaceLeaf, setIcon, setTooltip } from "obsidian";
 import type LinvauPlugin from "./main";
+import { LOGO_FOR_DARK, LOGO_FOR_LIGHT } from "./brandLogo";
+import type { NoteRecord } from "./types";
 import { ago, fmtMs, percentile } from "./util";
 
 export const LOG_VIEW_TYPE = "linvau-log";
 
 const SLA_SYNC_P95_MS = 15_000;
 
-/** Sync panel: sync metrics (P50/P95), published notes and the event log. DOM API only, no innerHTML. */
+interface ButtonSpec {
+	label: string;
+	icon: string;
+	/** What the button does, in a sentence. Shown as a tooltip on hover. */
+	tip: string;
+	onClick: () => void | Promise<void>;
+	cls?: string;
+}
+
+/**
+ * LINVAU panel: the account and plan, the actions of the open note, AI tools, the notes published from this vault and
+ * from other devices, and (folded away) the sync metrics and the event log. DOM API only, no innerHTML; theme variables only.
+ */
 export class LinvauLogView extends ItemView {
 	private off: (() => void) | null = null;
 	private pending = false;
@@ -16,12 +30,13 @@ export class LinvauLogView extends ItemView {
 	}
 
 	getViewType() { return LOG_VIEW_TYPE; }
-	getDisplayText() { return "LINVAU sync panel"; }
+	getDisplayText() { return "LINVAU"; }
 	getIcon() { return "radio"; }
 
 	onOpen(): Promise<void> {
 		this.off = this.plugin.logger.onChange(() => this.requestRender());
 		this.registerInterval(window.setInterval(() => this.requestRender(), 30_000));
+		this.registerEvent(this.app.workspace.on("active-leaf-change", () => this.requestRender()));
 		this.render();
 		return Promise.resolve();
 	}
@@ -40,76 +55,295 @@ export class LinvauLogView extends ItemView {
 		}, 200);
 	}
 
+	// ───────────────────────────── building blocks
+
+	private button(parent: HTMLElement, s: ButtonSpec): HTMLButtonElement {
+		const b = parent.createEl("button", { cls: `linvau-btn${s.cls ? ` ${s.cls}` : ""}`, attr: { "aria-label": s.label } });
+		setIcon(b.createSpan({ cls: "linvau-btn-icon" }), s.icon);
+		b.createSpan({ text: s.label });
+		setTooltip(b, s.tip, { delay: 300 });
+		b.addEventListener("click", () => {
+			b.disabled = true;
+			void (async () => {
+				try { await s.onClick(); } finally { b.disabled = false; }
+			})();
+		});
+		return b;
+	}
+
+	/** An on/off switch with a label. `tone` colours it when on (review mode uses orange). */
+	private toggle(parent: HTMLElement, o: { label: string; icon: string; tip: string; on: boolean; tone?: "review"; disabled?: boolean; onClick: () => void | Promise<void> }): HTMLButtonElement {
+		const b = parent.createEl("button", {
+			cls: `linvau-btn linvau-toggle${o.tone ? ` is-${o.tone}` : ""}${o.on ? " is-on" : ""}`,
+			attr: { role: "switch", "aria-checked": String(o.on), "aria-label": o.label },
+		});
+		setIcon(b.createSpan({ cls: "linvau-btn-icon" }), o.icon);
+		b.createSpan({ cls: "linvau-toggle-label", text: o.label });
+		b.createSpan({ cls: "linvau-switch" });
+		b.disabled = !!o.disabled;
+		setTooltip(b, o.tip, { delay: 300 });
+		b.addEventListener("click", () => {
+			b.disabled = true;
+			void (async () => {
+				try { await o.onClick(); } finally { b.disabled = !!o.disabled; }
+			})();
+		});
+		return b;
+	}
+
+	private section(parent: HTMLElement, icon: string, title: string): HTMLElement {
+		const head = parent.createDiv({ cls: "linvau-sec-head" });
+		setIcon(head.createSpan({ cls: "linvau-sec-icon" }), icon);
+		head.createEl("h4", { text: title });
+		head.createDiv({ cls: "linvau-sec-line" });
+		return head;
+	}
+
+	private badge(parent: HTMLElement, state: string, icon?: string): HTMLElement {
+		const el = parent.createSpan({ cls: `linvau-badge state-${state.toLowerCase()}` });
+		if (icon) setIcon(el.createSpan({ cls: "linvau-badge-icon" }), icon);
+		el.createSpan({ text: state });
+		return el;
+	}
+
+	private stateOf(n: NoteRecord): string {
+		const { plugin } = this;
+		return plugin.sync.isInFlight(n.path) ? "PUBLISHING" : plugin.sync.isDirty(n.path) && n.state === "ACTIVE" ? "PENDING" : n.state;
+	}
+
+	// ───────────────────────────── sections
+
+	private renderAccount(root: HTMLElement) {
+		const { plugin } = this;
+		const logo = root.createDiv({ cls: "linvau-logo" });
+		logo.createEl("img", { cls: "linvau-logo-light", attr: { src: LOGO_FOR_LIGHT, alt: "LINVAU" } });
+		logo.createEl("img", { cls: "linvau-logo-dark", attr: { src: LOGO_FOR_DARK, alt: "" } });
+
+		const acct = root.createDiv({ cls: `linvau-account ${plugin.session.connected ? "is-ok" : "is-bad"}` });
+		if (!plugin.session.connected) {
+			acct.createSpan({ text: "Not connected. Edits are not published." });
+			this.button(acct, { label: "Connect", icon: "log-in", tip: "Sign in with your email to publish notes.", cls: "mod-cta", onClick: () => { void plugin.ensureConnected(); } });
+			return;
+		}
+		setIcon(acct.createSpan({ cls: "linvau-account-icon" }), "user");
+		const who = acct.createDiv({ cls: "linvau-account-who" });
+		who.createDiv({ cls: "linvau-muted", text: "Connected as" });
+		who.createDiv({ cls: "linvau-account-email", text: plugin.session.email ?? "" });
+		const b = plugin.plan;
+		if (b && b.plan !== "pilot") acct.createSpan({ cls: `linvau-plan${b.plan === "pro" ? " is-pro" : ""}`, text: b.plan === "pro" ? "PRO" : "FREE" });
+
+		if (!b) return;
+		if (b.plan === "free" && b.enforced) {
+			const up = root.createDiv({ cls: "linvau-upsell" });
+			up.createSpan({ text: `${b.usage.activeNotes} of ${b.limit ?? "∞"} active notes on the Free plan.` });
+			this.button(up, { label: "Go Pro", icon: "crown", tip: "Unlimited active notes, your own domain and custom link names. The payment page opens in your browser.", cls: "mod-cta", onClick: () => plugin.openUpgrade() });
+		} else if (b.plan === "pro" && b.currentPeriodEnd) {
+			const d = new Date(b.currentPeriodEnd).toLocaleDateString();
+			root.createDiv({ cls: "linvau-muted linvau-plan-note", text: b.cancelAtPeriodEnd ? `Pro ends on ${d}.` : `Pro renews on ${d}.` });
+		}
+	}
+
+	private renderCurrentNote(root: HTMLElement, file: TFile | null) {
+		const { plugin } = this;
+		this.section(root, "file-text", "Current note");
+		const card = root.createDiv({ cls: "linvau-card" });
+		if (!file || file.extension !== "md") {
+			card.createDiv({ cls: "linvau-muted", text: "Open a note to see its options." });
+			return;
+		}
+		const rec = plugin.data.notes[file.path];
+		if (!rec) {
+			card.createDiv({ cls: "linvau-card-title", text: file.path });
+			card.createDiv({ cls: "linvau-muted", text: "This note is not published." });
+			const row = card.createDiv({ cls: "linvau-actions" });
+			this.button(row, { label: "Publish note", icon: "upload", tip: "Publishes this note and creates its public link. You can pause or unpublish it at any time.", cls: "mod-cta", onClick: () => plugin.publish(file) });
+			return;
+		}
+
+		const state = this.stateOf(rec);
+		const review = rec.mode === "REVIEW";
+		card.createDiv({ cls: "linvau-card-title", text: file.path });
+		const meta = card.createDiv({ cls: "linvau-card-meta" });
+		this.badge(meta, state === "ACTIVE" ? "LIVE" : state, state === "ACTIVE" ? "radio" : state === "SUSPENDED" ? "pause" : undefined);
+		if (review) this.badge(meta, "REVIEW", "eye");
+		meta.createSpan({ cls: "linvau-muted", text: `v${rec.version} · ${ago(rec.lastSyncAt)}${rec.protected ? " · password" : ""}` });
+		if (review) {
+			card.createDiv({
+				cls: "linvau-review-note",
+				text: rec.pendingVersion ? `Changes saved but not published. Readers see v${rec.version}.` : "Review mode: your saves wait for your approval before readers see them.",
+			});
+		}
+		if (rec.lastError) card.createDiv({ cls: "linvau-error", text: rec.lastError });
+
+		const group = (label: string) => {
+			const g = card.createDiv({ cls: "linvau-group" });
+			if (label) g.createDiv({ cls: "linvau-group-label", text: label });
+			return g.createDiv({ cls: "linvau-actions" });
+		};
+
+		if (rec.state === "CONFLICT") {
+			this.button(group(""), { label: "Resolve conflict…", icon: "git-compare", tip: "Another device published a different version. Choose which one stays.", cls: "mod-cta", onClick: () => plugin.openConflict(file) });
+		}
+		if (rec.state === "ORPHAN") {
+			this.button(group(""), { label: "Resume link", icon: "play", tip: "The file is back: make the link live again, with the same link and QR code.", onClick: () => plugin.resume(file) });
+		}
+		const live = rec.state !== "ORPHAN" && rec.state !== "CONFLICT";
+
+		if (rec.state !== "ORPHAN") {
+			this.button(group(""), { label: "Open link", icon: "external-link", tip: "Opens the public link in your browser, as a reader sees it.", cls: "linvau-open", onClick: () => plugin.openLink(rec) });
+			const links = group("Link");
+			this.button(links, { label: "Copy link", icon: "link", tip: "Copies the public link to the clipboard so you can share it.", onClick: () => plugin.copyLink(rec) });
+			this.button(links, { label: "QR code", icon: "qr-code", tip: "Shows a QR code of the link, to print or show on a screen.", onClick: () => plugin.showQr(file) });
+			if (rec.state === "SUSPENDED") this.button(links, { label: "Resume link", icon: "play", tip: "Makes the note visible again to anyone with the link.", onClick: () => plugin.resume(file) });
+			else if (live) this.button(links, { label: "Pause link", icon: "pause", tip: "Hides the note for now: readers see a notice that it is paused. Nothing is deleted.", onClick: () => plugin.suspend(file) });
+			this.button(links, { label: "Regenerate link…", icon: "rotate-ccw", tip: "Creates a new link. The old one, and any QR printed with it, stops working.", onClick: () => { plugin.confirmRegenerate(file); } });
+		}
+
+		if (live && rec.state !== "SUSPENDED") {
+			const pub = group("Publishing");
+			if (review) {
+				this.button(pub, { label: rec.pendingVersion ? `Publish revision… (v${rec.pendingVersion})` : "Publish revision…", icon: "send", tip: "Compare your pending changes with the published version and publish them.", onClick: () => plugin.openReview(file) });
+				if (rec.pendingVersion) this.button(pub, { label: "Discard pending…", icon: "undo-2", tip: "Throws away the saved changes that are not published. Your local note is not touched.", cls: "mod-warning", onClick: () => { plugin.confirmDiscard(file); } });
+			} else {
+				this.button(pub, { label: "Sync now", icon: "refresh-cw", tip: "Sends the latest version of the note now, without waiting for the automatic sync.", onClick: () => plugin.publish(file) });
+			}
+			this.toggle(pub, {
+				label: "Review mode", icon: "eye", on: review, tone: "review",
+				tip: review
+					? "Review mode is on: your changes are saved as a draft and published only when you confirm. Press to go back to publishing on every save."
+					: "Press to turn on review mode: your changes wait for your approval instead of being published on every save.",
+				onClick: () => plugin.setMode(file, review ? "LIVE" : "REVIEW"),
+			});
+			const n = rec.pendingEmbeds?.length ?? 0;
+			this.button(pub, { label: n ? `Embedded content… (${n})` : "Embedded content…", icon: "layers", tip: "Choose which embedded notes, files or web pages are shown in the reader's side panel.", onClick: () => { plugin.openEmbeds(file); } });
+			this.button(pub, { label: rec.protected ? "Change password…" : "Protect with a password…", icon: "lock", tip: "Readers need a password to open the note. Only people who have it can read it.", onClick: () => { plugin.openPassword(file); } });
+			if (rec.protected) this.button(pub, { label: "Remove password…", icon: "unlock", tip: "Anyone with the link can read the note again.", onClick: () => { plugin.confirmRemovePassword(file); } });
+		}
+
+		this.button(group(""), { label: "Unpublish…", icon: "trash-2", tip: "Removes the note from the web: the link stops working and the stored text is erased from LINVAU. Your file in Obsidian is not touched.", cls: "mod-warning", onClick: () => { plugin.confirmUnpublish(file); } });
+	}
+
+	/** Own section for the AI tools: reviewing a note before publishing, and listening to it. Hidden when neither is available. */
+	private renderAi(root: HTMLElement, file: TFile | null) {
+		const { plugin } = this;
+		const ask = plugin.askStatus?.available ? plugin.askStatus : null;
+		const audio = plugin.audioStatus?.available ? plugin.audioStatus : null;
+		if (!ask && !audio) return;
+		this.section(root, "sparkles", "Artificial intelligence");
+		const card = root.createDiv({ cls: "linvau-card" });
+		const isMd = !!file && file.extension === "md";
+
+		if (ask) {
+			const row = card.createDiv({ cls: "linvau-ai-row" });
+			const text = row.createDiv({ cls: "linvau-ai-text" });
+			text.createDiv({ cls: "linvau-ai-title", text: "Review before publishing" });
+			text.createDiv({ cls: "linvau-muted", text: "An assistant reads the note and flags sensitive data or unclear passages." });
+			const b = this.button(row, { label: "Review with AI…", icon: "sparkles", tip: "Analyses this note before you publish it. Its text is sent to Cloudflare Workers AI to answer and is not stored.", onClick: () => { if (file) void plugin.openAsk(file); } });
+			b.disabled = !isMd;
+		}
+
+		if (audio) {
+			const rec = file ? plugin.data.notes[file.path] : undefined;
+			const usable = !!rec && rec.state !== "ORPHAN" && rec.state !== "CONFLICT";
+			const row = card.createDiv({ cls: "linvau-ai-row" });
+			const text = row.createDiv({ cls: "linvau-ai-text" });
+			text.createDiv({ cls: "linvau-ai-title", text: "Listen to note" });
+			text.createDiv({ cls: "linvau-muted", text: usable ? "Readers get a button to hear the note read aloud." : "Available once the note is published." });
+			this.toggle(row, {
+				label: rec?.audioEnabled ? "On" : "Off", icon: "volume-2", on: !!rec?.audioEnabled, disabled: !usable,
+				tip: usable
+					? "Turns the Listen button on or off for the readers of this note. The audio is created the first time someone asks and saved; it is deleted when the note changes."
+					: "Publish the note to turn this on.",
+				onClick: () => { if (file) return plugin.toggleAudio(file); },
+			});
+			if (usable) {
+				const pro = plugin.plan?.plan === "pro";
+				card.createDiv({
+					cls: "linvau-muted linvau-quota",
+					text: pro ? "Included in Pro during the promotion." : `${audio.remaining} of ${audio.limit} free conversions left on your account. Playing a saved audio does not use one.`,
+				});
+			}
+		}
+	}
+
+	private renderNotes(root: HTMLElement) {
+		const { plugin } = this;
+		const notes = Object.values(plugin.data.notes);
+		this.section(root, "layers", `Published notes in this vault (${notes.length})`);
+		if (!notes.length) {
+			root.createDiv({ cls: "linvau-muted", text: "None yet. Open a note and run “LINVAU: Publish current note”." });
+			return;
+		}
+		const list = root.createDiv({ cls: "linvau-notes" });
+		for (const n of notes.sort((a, b) => (b.lastSyncAt ?? 0) - (a.lastSyncAt ?? 0))) {
+			const row = list.createDiv({ cls: "linvau-note-row" });
+			const state = this.stateOf(n);
+			this.badge(row, state === "ACTIVE" ? "LIVE" : state, state === "ACTIVE" ? "radio" : undefined);
+			const link = row.createEl("a", { text: n.path, href: "#" });
+			link.addEventListener("click", (ev) => {
+				ev.preventDefault();
+				void this.app.workspace.openLinkText(n.path, "", false);
+			});
+			row.createSpan({ cls: "linvau-muted", text: ` v${n.version} · ${ago(n.lastSyncAt)}${n.protected ? " · password" : ""}${n.mode === "REVIEW" ? ` · review${n.pendingVersion ? ` (v${n.pendingVersion} pending)` : ""}` : ""}` });
+			if (n.lastError) row.createDiv({ cls: "linvau-error", text: n.lastError });
+			if (n.state === "ORPHAN" && !this.app.vault.getAbstractFileByPath(n.path)) {
+				const box = row.createDiv({ cls: "linvau-orphan" });
+				box.createSpan({ cls: "linvau-muted", text: "Local file deleted; link paused. Restore the file and resume, or remove the link: " });
+				this.button(box, { label: "Unpublish", icon: "trash-2", tip: "Removes the link and the stored text from LINVAU.", cls: "mod-warning", onClick: () => { plugin.confirmUnpublish({ path: n.path }); } });
+			}
+		}
+	}
+
 	/** Read-only view with link controls: the file is on another device, so content cannot change from here. */
-	private renderOtherNotes() {
-		const { contentEl, plugin } = this;
+	private renderOtherNotes(root: HTMLElement) {
+		const { plugin } = this;
 		const others = plugin.otherNotes();
-		const head = contentEl.createDiv({ cls: "linvau-section-head" });
-		head.createEl("h4", { text: plugin.accountNotes ? `On other devices or vaults (${others.length})` : "On other devices or vaults" });
-		const refresh = head.createEl("button", { cls: "clickable-icon", attr: { "aria-label": "Refresh from the account" } });
+		const head = this.section(root, "laptop", plugin.accountNotes ? `On other devices or vaults (${others.length})` : "On other devices or vaults");
+		const refresh = head.createEl("button", { cls: "clickable-icon linvau-sec-action", attr: { "aria-label": "Refresh from the account" } });
 		setIcon(refresh, "refresh-cw");
+		setTooltip(refresh, "Asks your account again which notes are published from other devices.", { delay: 300 });
 		refresh.addEventListener("click", () => {
 			refresh.disabled = true;
 			void plugin.syncRegistry("manual").finally(() => { refresh.disabled = false; });
 		});
 
 		if (!plugin.accountNotes) {
-			contentEl.createDiv({ cls: "linvau-muted", text: "Not read from the account yet. Use ↻ to check now." });
+			root.createDiv({ cls: "linvau-muted", text: "Not read from the account yet. Use the refresh button to check now." });
 			return;
 		}
-		contentEl.createDiv({
+		root.createDiv({
 			cls: "linvau-muted",
 			text: `Their files are not on this device: you can open, pause or unpublish the link, but edits only come from the device that has the file. Checked ${ago(plugin.accountCheckedAt)}.`,
 		});
 		if (!others.length) {
-			contentEl.createDiv({ cls: "linvau-muted", text: "Every published note of your account is in this vault." });
+			root.createDiv({ cls: "linvau-muted", text: "Every published note of your account is in this vault." });
 			return;
 		}
-		const list = contentEl.createDiv({ cls: "linvau-notes linvau-others" });
+		const list = root.createDiv({ cls: "linvau-notes linvau-others" });
 		for (const r of [...others].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))) {
 			const row = list.createDiv({ cls: "linvau-note-row" });
-			row.createSpan({ cls: `linvau-badge state-${r.state.toLowerCase()}`, text: r.state });
+			this.badge(row, r.state === "ACTIVE" ? "LIVE" : r.state);
 			row.createSpan({ cls: "linvau-remote-path", text: r.path });
-			row.createSpan({ cls: "linvau-muted", text: ` v${r.version} · ${ago(Date.parse(r.updatedAt) || null)}${r.protected ? " · password-protected" : ""}${r.mode === "REVIEW" ? ` · review${r.pendingVersion ? ` (v${r.pendingVersion} pending)` : ""}` : ""}` });
+			row.createSpan({ cls: "linvau-muted", text: ` v${r.version} · ${ago(Date.parse(r.updatedAt) || null)}${r.protected ? " · password" : ""}${r.mode === "REVIEW" ? ` · review${r.pendingVersion ? ` (v${r.pendingVersion} pending)` : ""}` : ""}` });
 			const actions = row.createDiv({ cls: "linvau-row-actions" });
-			const act = (label: string, icon: string, run: () => void | Promise<void>, warning = false) => {
-				const b = actions.createEl("button", { attr: { "aria-label": label } });
-				const i = b.createSpan({ cls: "linvau-btn-icon" });
-				setIcon(i, icon);
-				b.createSpan({ text: label });
-				if (warning) b.addClass("mod-warning");
-				b.addEventListener("click", () => {
-					actions.querySelectorAll("button").forEach((x) => (x.disabled = true));
-					void (async () => {
-						try { await run(); } finally { actions.querySelectorAll("button").forEach((x) => (x.disabled = false)); }
-					})();
-				});
+			const act = (label: string, icon: string, tip: string, run: () => void | Promise<void>, warning = false) => {
+				const b = this.button(actions, { label, icon, tip, onClick: run, cls: warning ? "mod-warning" : undefined });
+				b.addClass("linvau-small");
 			};
-			if (r.state === "ACTIVE") act("Open", "external-link", () => { window.open(r.url, "_blank"); });
-			act("Copy link", "link", () => plugin.copyRemoteLink(r));
-			if (r.state === "SUSPENDED") act("Resume", "play", () => plugin.remoteResume(r));
-			else act("Pause", "pause", () => plugin.remoteSuspend(r));
-			act("Unpublish", "trash-2", () => plugin.confirmRemoteUnpublish(r), true);
+			if (r.state === "ACTIVE") act("Open", "external-link", "Opens the public link in your browser.", () => { window.open(r.url, "_blank"); });
+			act("Copy link", "link", "Copies the public link.", () => plugin.copyRemoteLink(r));
+			if (r.state === "SUSPENDED") act("Resume", "play", "Makes the note visible again.", () => plugin.remoteResume(r));
+			else act("Pause", "pause", "Hides the note for now. Nothing is deleted.", () => plugin.remoteSuspend(r));
+			act("Unpublish", "trash-2", "Removes the link and the stored text from LINVAU.", () => plugin.confirmRemoteUnpublish(r), true);
 		}
 	}
 
-	private render() {
-		const { contentEl } = this;
+	/** Metrics, diagnostics and the event log: folded away, for when something needs a look. */
+	private renderTechnical(root: HTMLElement) {
 		const { plugin } = this;
-		contentEl.empty();
-		contentEl.addClass("linvau-log");
+		const details = root.createEl("details", { cls: "linvau-advanced" });
+		details.createEl("summary", { text: "Technical details and diagnostics" });
 
-		// ── Account (visible on mobile, where there is no status bar)
-		const acct = contentEl.createDiv({ cls: `linvau-account ${plugin.session.connected ? "is-ok" : "is-bad"}` });
-		if (plugin.session.connected) {
-			acct.createSpan({ text: `Connected as ${plugin.session.email}` });
-		} else {
-			acct.createSpan({ text: "Not connected — edits are not published." });
-			const btn = acct.createEl("button", { text: "Connect", cls: "mod-cta" });
-			btn.addEventListener("click", () => void plugin.ensureConnected());
-		}
-
-		// ── Metrics
 		const all = plugin.data.latencies;
 		const samples = all.filter((s) => !s.cause);
 		const delayed = all.filter((s) => s.cause);
@@ -118,9 +352,8 @@ export class LinvauLogView extends ItemView {
 		const api = all.map((s) => s.api);
 		const p95 = percentile(since, 95);
 
-		const metrics = contentEl.createDiv({ cls: "linvau-metrics" });
-		metrics.createEl("h4", { text: "Sync latency (last save → live)" });
-		const grid = metrics.createDiv({ cls: "linvau-grid" });
+		details.createEl("h4", { text: "Sync latency (last save → live)" });
+		const grid = details.createDiv({ cls: "linvau-grid" });
 		const stat = (label: string, value: string) => {
 			const cell = grid.createDiv({ cls: "linvau-stat" });
 			cell.createDiv({ cls: "linvau-stat-value", text: value });
@@ -131,75 +364,31 @@ export class LinvauLogView extends ItemView {
 		stat("P95", fmtMs(p95));
 		stat("API P95", fmtMs(percentile(api, 95)));
 		stat("Session P95", fmtMs(percentile(session, 95)));
-
 		if (p95 !== null) {
 			const ok = p95 < SLA_SYNC_P95_MS;
-			metrics.createDiv({
-				cls: `linvau-sla ${ok ? "is-ok" : "is-bad"}`,
-				text: ok ? "Within target (P95 < 15 s)" : "Above target (P95 ≥ 15 s)",
-			});
+			details.createDiv({ cls: `linvau-sla ${ok ? "is-ok" : "is-bad"}`, text: ok ? "Within target (P95 < 15 s)" : "Above target (P95 ≥ 15 s)" });
 		}
-		metrics.createDiv({
+		details.createDiv({
 			cls: "linvau-muted",
 			text: `Includes the ${plugin.data.settings.debounceSeconds}s debounce (max ${plugin.data.settings.maxWaitSeconds}s while typing). Pending: ${plugin.sync.pendingCount()}. Online: ${navigator.onLine ? "yes" : "no"}.`,
 		});
-
 		if (delayed.length) {
 			const counts: Record<string, number> = {};
 			for (const d of delayed) counts[d.cause!] = (counts[d.cause!] ?? 0) + 1;
 			const max = Math.max(...delayed.map((d) => d.sinceLastSave));
-			metrics.createDiv({
+			details.createDiv({
 				cls: "linvau-muted",
 				text: `Not counted in the target — delayed publishes: ${Object.entries(counts).map(([k, v]) => `${k} ${v}`).join(", ")} (longest ${fmtMs(max)}).`,
 			});
 		}
 
-		const actions = metrics.createDiv({ cls: "linvau-actions" });
-		const btn = (label: string, icon: string, onClick: () => void) => {
-			const b = actions.createEl("button", { text: label });
-			const i = b.createSpan({ cls: "linvau-btn-icon" });
-			setIcon(i, icon);
-			b.prepend(i);
-			b.addEventListener("click", onClick);
-		};
-		btn("Copy diagnostics", "clipboard-copy", () => void this.plugin.copyDiagnostics());
-		btn("Sync all", "refresh-cw", () => this.plugin.syncAll());
-		btn("Clear", "trash-2", () => void this.plugin.clearDiagnostics());
+		const actions = details.createDiv({ cls: "linvau-actions" });
+		this.button(actions, { label: "Copy diagnostics", icon: "clipboard-copy", tip: "Copies a technical summary to send to support if something fails.", onClick: () => plugin.copyDiagnostics() });
+		this.button(actions, { label: "Sync all", icon: "refresh-cw", tip: "Syncs every published note of this vault.", onClick: () => { plugin.syncAll(); } });
+		this.button(actions, { label: "Clear", icon: "trash-2", tip: "Empties the event log and the metrics of this panel. Your notes are not affected.", onClick: () => plugin.clearDiagnostics() });
 
-		// ── Notes
-		const notes = Object.values(plugin.data.notes);
-		contentEl.createEl("h4", { text: `Published notes in this vault (${notes.length})` });
-		if (!notes.length) {
-			contentEl.createDiv({ cls: "linvau-muted", text: "None yet. Open a note and run “LINVAU: Publish current note”." });
-		} else {
-			const list = contentEl.createDiv({ cls: "linvau-notes" });
-			for (const n of notes.sort((a, b) => (b.lastSyncAt ?? 0) - (a.lastSyncAt ?? 0))) {
-				const row = list.createDiv({ cls: "linvau-note-row" });
-				const state = plugin.sync.isInFlight(n.path) ? "PUBLISHING" : plugin.sync.isDirty(n.path) && n.state === "ACTIVE" ? "PENDING" : n.state;
-				row.createSpan({ cls: `linvau-badge state-${state.toLowerCase()}`, text: state });
-				const link = row.createEl("a", { text: n.path, href: "#" });
-				link.addEventListener("click", (ev) => {
-					ev.preventDefault();
-					void this.app.workspace.openLinkText(n.path, "", false);
-				});
-				row.createSpan({ cls: "linvau-muted", text: ` v${n.version} · ${ago(n.lastSyncAt)}${n.protected ? " · password-protected" : ""}${n.mode === "REVIEW" ? ` · review${n.pendingVersion ? ` (v${n.pendingVersion} pending)` : ""}` : ""}` });
-				if (n.lastError) row.createDiv({ cls: "linvau-error", text: n.lastError });
-				if (n.state === "ORPHAN" && !this.app.vault.getAbstractFileByPath(n.path)) {
-					const box = row.createDiv({ cls: "linvau-orphan" });
-					box.createSpan({ cls: "linvau-muted", text: "Local file deleted; link paused. Restore the file and resume, or remove the link: " });
-					const b = box.createEl("button", { text: "Unpublish" });
-					b.addClass("mod-warning");
-					b.addEventListener("click", () => this.plugin.confirmUnpublish({ path: n.path }));
-				}
-			}
-		}
-
-		// ── Notes of the account that are not in this vault (published from other devices or vaults)
-		if (plugin.session.connected) this.renderOtherNotes();
-
-		// ── Log
-		contentEl.createEl("h4", { text: "Event log" });
-		const log = contentEl.createDiv({ cls: "linvau-entries" });
+		details.createEl("h4", { text: "Event log" });
+		const log = details.createDiv({ cls: "linvau-entries" });
 		const entries = [...plugin.logger.entries].reverse();
 		if (!entries.length) log.createDiv({ cls: "linvau-muted", text: "No events yet." });
 		for (const e of entries) {
@@ -207,5 +396,24 @@ export class LinvauLogView extends ItemView {
 			row.createSpan({ cls: "linvau-time", text: new Date(e.ts).toLocaleTimeString() });
 			row.createSpan({ text: ` ${e.msg}` });
 		}
+	}
+
+	private render() {
+		const { contentEl, plugin } = this;
+		// Keep the technical section open or closed across refreshes (the log redraws often).
+		const wasOpen = contentEl.querySelector<HTMLDetailsElement>("details.linvau-advanced")?.open ?? false;
+		contentEl.empty();
+		contentEl.addClass("linvau-log");
+
+		this.renderAccount(contentEl);
+		if (plugin.session.connected || Object.keys(plugin.data.notes).length) {
+			const file = this.app.workspace.getActiveFile();
+			this.renderCurrentNote(contentEl, file);
+			this.renderAi(contentEl, file);
+		}
+		this.renderNotes(contentEl);
+		if (plugin.session.connected) this.renderOtherNotes(contentEl);
+		this.renderTechnical(contentEl);
+		if (wasOpen) contentEl.querySelector<HTMLDetailsElement>("details.linvau-advanced")?.setAttribute("open", "");
 	}
 }

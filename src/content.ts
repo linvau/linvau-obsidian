@@ -40,6 +40,8 @@ export interface Payload {
 	lang?: string;
 	/** Link options from the properties linvau-slug and linvau-indexable (Pro). Not part of the content hash. */
 	link: { slug: string | null; indexable: boolean };
+	/** Property linvau-audio: true or false when the author wrote it, null when absent (then the panel or portal setting stands). */
+	audio: boolean | null;
 }
 
 export interface NoteStyle { cssclasses: string[]; classes: string[]; css: string }
@@ -423,6 +425,7 @@ export class ContentBuilder {
 			...(style ? { style } : {}),
 			...(lang ? { lang } : {}),
 			link: linkOptions(props),
+			audio: audioOption(props),
 		};
 	}
 
@@ -547,4 +550,17 @@ export function linkOptions(props: Record<string, unknown>): { slug: string | nu
 	const slug = typeof sp === "string" && sp.trim() ? sp.trim().toLowerCase() : null;
 	const ip = props["linvau-indexable"];
 	return { slug, indexable: ip === true || (typeof ip === "string" && ip.trim().toLowerCase() === "true") };
+}
+
+/** Property `linvau-audio: true | false` (API 0.19.0). Absent or anything else: no opinion. */
+export function audioOption(props: Record<string, unknown>): boolean | null {
+	const v = props["linvau-audio"];
+	if (v === true) return true;
+	if (v === false) return false;
+	if (typeof v === "string") {
+		const t = v.trim().toLowerCase();
+		if (t === "true") return true;
+		if (t === "false") return false;
+	}
+	return null;
 }

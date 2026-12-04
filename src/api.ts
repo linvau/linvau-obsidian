@@ -23,7 +23,7 @@ export interface ReviewInfo {
 	pending: { version: number; title: string; markdown: string; hash: string; at: string } | null;
 	previewUrl: string | null;
 }
-export interface RemoteNote { noteId: string; shareId: string; url: string; state: string; version: number; hash: string | null; path: string; updatedAt: string; protected?: boolean; mode?: NoteMode; pendingVersion?: number | null; pendingHash?: string | null }
+export interface RemoteNote { noteId: string; shareId: string; url: string; state: string; version: number; hash: string | null; path: string; updatedAt: string; protected?: boolean; mode?: NoteMode; pendingVersion?: number | null; pendingHash?: string | null; audioEnabled?: boolean }
 export interface Me { ok: boolean; owner: string; legacy: boolean; user: { id: string; email: string } | null; device: { id: string } | null }
 export interface LoginResult {
 	accessToken: string; accessExpiresAt: string; refreshToken: string; refreshExpiresAt: string;
@@ -50,6 +50,10 @@ export interface AskResult {
 	ok: boolean; mode: "review" | "question"; partial: boolean; result?: AskReview; answer?: string;
 	usage: { plan: "pro" | "free"; limit: number; remaining: number; trial: { limit: number; used: number; remaining: number } };
 }
+/** API 0.19.0: "Listen" (text to audio in the reader). Conversions are counted per author account. */
+export type AudioStatus =
+	| { available: false; reason?: string }
+	| { available: true; limit: number; used: number; remaining: number; maxChars: number };
 export interface Device { id: string; name: string; platform: string; createdAt: string; lastSeenAt: string; current: boolean }
 
 /** Supplies a valid access token (renewing it if needed) and can force a renewal. */
@@ -141,6 +145,10 @@ export class LinvauApi {
 	// ── ask about this note (API 0.18.0)
 	askStatus() { return this.authed<AskStatus>("GET", "/v1/ask/status"); }
 	ask(body: { title: string; markdown: string; mode: "review" | "question"; question?: string; lang?: string }) { return this.authed<AskResult>("POST", "/v1/ask", { body }); }
+
+	// ── listen (API 0.19.0)
+	audioStatus() { return this.authed<AudioStatus>("GET", "/v1/audio/status"); }
+	setAudio(id: string, enabled: boolean) { return this.authed<{ enabled: boolean }>("PUT", `/v1/notes/${id}/audio`, { body: { enabled } }); }
 
 	// ── notes
 	createNote(path: string, title: string) { return this.authed<CreatedNote>("POST", "/v1/notes", { body: { path, title } }); }

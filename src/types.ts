@@ -34,6 +34,8 @@ export interface NoteRecord {
 	mode?: "LIVE" | "REVIEW";
 	/** Number of the pending version waiting for review (Review mode), if any. */
 	pendingVersion?: number | null;
+	/** "Listen" is on for this note: readers get a button that reads it aloud (API 0.19.0). */
+	audioEnabled?: boolean;
 }
 
 export interface LinvauSettings {

@@ -154,6 +154,23 @@ export class SyncEngine {
 		}
 	}
 
+	/** The property linvau-audio, when the author wrote it, sets "Listen" for the note. A refusal is logged once per value. */
+	private audioFailed = new Map<string, string>();
+	private async applyAudio(rec: NoteRecord, want: boolean | null) {
+		if (want === null || want === !!rec.audioEnabled) return;
+		if (this.audioFailed.get(rec.noteId) === String(want)) return;
+		try {
+			await this.plugin.api.setAudio(rec.noteId, want);
+			rec.audioEnabled = want;
+			this.audioFailed.delete(rec.noteId);
+			this.plugin.logger.info(`listen ${want ? "on" : "off"}: ${rec.path}`);
+			void this.plugin.refreshAudio();
+		} catch (e) {
+			this.audioFailed.set(rec.noteId, String(want));
+			this.plugin.logger.warn(`listen not applied (${errMsg(e)}): ${rec.path}`);
+		}
+	}
+
 	private settleDirty(path: string) {
 		const next = this.dirtyDuringFlight.get(path);
 		this.dirtyDuringFlight.delete(path);
@@ -201,6 +218,7 @@ export class SyncEngine {
 				return;
 			}
 			await this.applyLink(rec, payload.link);
+			await this.applyAudio(rec, payload.audio);
 			if (payload.hash === rec.hash && rec.state === "ACTIVE") {
 				plugin.logger.debug(`no content change (hash equal), skipped: ${path}`);
 				this.settleDirty(path);
