@@ -16,7 +16,7 @@ export class ChoiceModal extends Modal {
 			row.addButton((b) => {
 				b.setButtonText(c.label);
 				if (c.cta) b.setCta();
-				if (c.warning) b.setWarning();
+				if (c.warning) b.buttonEl.addClass("mod-warning");
 				b.onClick(() => { this.close(); c.run(); });
 			});
 		}

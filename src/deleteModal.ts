@@ -28,7 +28,7 @@ export class DeleteAccountModal extends Modal {
 		new Setting(contentEl)
 			.addButton((b) => b.setButtonText("Cancel").onClick(() => this.close()))
 			.addButton((b) => {
-				b.setButtonText("Delete my account").setWarning().setDisabled(true).onClick(() => void this.run(typed));
+				b.setButtonText("Delete my account").then((x) => x.buttonEl.addClass("mod-warning")).setDisabled(true).onClick(() => void this.run(typed));
 				btn = b.buttonEl;
 			});
 	}

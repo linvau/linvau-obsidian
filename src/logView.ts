@@ -38,6 +38,7 @@ export class LinvauLogView extends ItemView {
 		this.registerInterval(window.setInterval(() => this.requestRender(), 30_000));
 		this.registerEvent(this.app.workspace.on("active-leaf-change", () => this.requestRender()));
 		this.render();
+		if (this.plugin.session.connected) void this.plugin.refreshPlan(); // the panel shows the plan, so make sure it is current
 		return Promise.resolve();
 	}
 

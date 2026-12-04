@@ -25,7 +25,7 @@ export class LinvauSettingTab extends PluginSettingTab {
 			new Setting(containerEl)
 				.setName(`Connected as ${session.email}`)
 				.setDesc(`This device: ${session.deviceName}. The session is kept in this device's local storage, never in the vault.`)
-				.addButton((b) => b.setButtonText("Disconnect this device").setWarning().onClick(() => {
+				.addButton((b) => b.setButtonText("Disconnect this device").then((x) => x.buttonEl.addClass("mod-warning")).onClick(() => {
 					this.plugin.confirmDisconnect();
 				}));
 			new Setting(containerEl)
@@ -90,7 +90,6 @@ export class LinvauSettingTab extends PluginSettingTab {
 			.addSlider((s) =>
 				s.setLimits(2, 30, 1)
 					.setValue(this.plugin.data.settings.debounceSeconds)
-					.setDynamicTooltip()
 					.onChange(async (v) => {
 						this.plugin.data.settings.debounceSeconds = v;
 						await this.plugin.saveState();
@@ -102,7 +101,6 @@ export class LinvauSettingTab extends PluginSettingTab {
 			.addSlider((s) =>
 				s.setLimits(15, 120, 5)
 					.setValue(this.plugin.data.settings.maxWaitSeconds)
-					.setDynamicTooltip()
 					.onChange(async (v) => {
 						this.plugin.data.settings.maxWaitSeconds = v;
 						await this.plugin.saveState();
@@ -190,7 +188,7 @@ export class LinvauSettingTab extends PluginSettingTab {
 		new Setting(parent).setName("Account").setHeading();
 		new Setting(parent).setName("Delete my account")
 			.setDesc("Permanently removes your account and every published note from LINVAU. Your notes in Obsidian stay as they are.")
-			.addButton((b) => b.setButtonText("Delete account…").setWarning().onClick(() => this.plugin.confirmDeleteAccount()));
+			.addButton((b) => b.setButtonText("Delete account…").then((x) => x.buttonEl.addClass("mod-warning")).onClick(() => this.plugin.confirmDeleteAccount()));
 	}
 
 	private renderAbout(parent: HTMLElement) {
@@ -234,7 +232,7 @@ export class ConfirmModal extends Modal {
 		this.contentEl.createEl("p", { text: this.body });
 		new Setting(this.contentEl)
 			.addButton((b) => b.setButtonText("Cancel").onClick(() => this.close()))
-			.addButton((b) => b.setButtonText(this.cta).setWarning().onClick(() => {
+			.addButton((b) => b.setButtonText(this.cta).then((x) => x.buttonEl.addClass("mod-warning")).onClick(() => {
 				this.close();
 				this.onConfirm();
 			}));

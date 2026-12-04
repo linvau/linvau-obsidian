@@ -36,7 +36,7 @@ export class ReviewModal extends Modal {
 
 		const row = new Setting(contentEl);
 		if (info.previewUrl) row.addButton((b) => b.setButtonText("Preview").setTooltip("Private preview, valid for one hour").onClick(() => window.open(info.previewUrl!, "_blank")));
-		row.addButton((b) => b.setButtonText("Discard changes").setWarning().onClick(() => { this.close(); this.actions.discard(); }));
+		row.addButton((b) => b.setButtonText("Discard changes").then((x) => x.buttonEl.addClass("mod-warning")).onClick(() => { this.close(); this.actions.discard(); }));
 		row.addButton((b) => b.setButtonText(`Publish version ${pending.version}`).setCta().onClick(async () => {
 			b.setDisabled(true);
 			if (await this.actions.publish()) this.close(); else b.setDisabled(false);

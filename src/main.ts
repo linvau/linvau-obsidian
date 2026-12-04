@@ -82,7 +82,7 @@ export default class LinvauPlugin extends Plugin {
 		this.api = new LinvauApi(() => this.apiBase());
 		this.session = new Session(this.app, this.api, (level, msg) => this.logger[level](msg));
 		this.api.tokens = this.session;
-		this.register(this.session.onChange(() => this.refreshUi()));
+		this.register(this.session.onChange(() => { this.refreshUi(); if (this.session.connected && !this.plan) void this.refreshPlan(); }));
 		// 0.1.5: the fixed early-access token is replaced by an account; remove it from this device.
 		if (this.app.loadLocalStorage(LEGACY_TOKEN_KEY)) {
 			this.app.saveLocalStorage(LEGACY_TOKEN_KEY, null);
@@ -138,9 +138,10 @@ export default class LinvauPlugin extends Plugin {
 			void this.syncRegistry("startup").then(() => this.reconcile());
 			void this.ensureLogView();
 			// AI review availability: at startup and every 10 minutes (it can change without the author doing anything).
+			void this.refreshPlan();
 			void this.refreshAsk();
 			void this.refreshAudio();
-			this.registerInterval(window.setInterval(() => { void this.refreshAsk(); void this.refreshAudio(); }, 10 * 60_000));
+			this.registerInterval(window.setInterval(() => { void this.refreshPlan(); void this.refreshAsk(); void this.refreshAudio(); }, 10 * 60_000));
 			// Other devices may publish, rename or unpublish notes: refresh the shared registry regularly.
 			this.registerInterval(window.setInterval(() => void this.syncRegistry("periodic"), REGISTRY_INTERVAL_MS));
 		});
