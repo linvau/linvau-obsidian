@@ -17,6 +17,7 @@ import { LEGACY_TOKEN_KEY, Session } from "./session";
 import { ConnectModal, connectedNotice } from "./connectModal";
 import { PasswordModal } from "./passwordModal";
 import { ReviewModal } from "./reviewModal";
+import { HistoryModal } from "./historyModal";
 import { QrModal } from "./qrModal";
 import { UpgradeModal, openExternal } from "./plan";
 
@@ -1004,6 +1005,8 @@ export default class LinvauPlugin extends Plugin {
 			checkCallback: when((r) => usable(r) && r.mode === "REVIEW", (f) => void this.setMode(f, "LIVE")) });
 		this.addCommand({ id: "publish-revision", name: "Publish revision of current note…", icon: "send",
 			checkCallback: when((r) => r.mode === "REVIEW" && r.state !== "ORPHAN", (f) => void this.openReview(f)) });
+		this.addCommand({ id: "version-history", name: "Version history of current note…", icon: "history",
+			checkCallback: when((r) => r.state !== "ORPHAN", (f) => void this.openHistory(f)) });
 		this.addCommand({ id: "discard-pending", name: "Discard pending changes of current note", icon: "undo-2",
 			checkCallback: when((r) => r.mode === "REVIEW" && !!r.pendingVersion, (f) => this.confirmDiscard(f)) });
 		this.addCommand({ id: "set-password", name: "Set or change password of current note…", icon: "lock",
@@ -1101,8 +1104,10 @@ export default class LinvauPlugin extends Plugin {
 				add("publish", `publish revision…${rec.pendingVersion ? ` (v${rec.pendingVersion})` : ""}`, "send", () => void this.openReview(file));
 				if (rec.pendingVersion) add("publish", "discard pending changes…", "undo-2", () => this.confirmDiscard(file));
 				add("publish", "switch to Live mode", "radio", () => void this.setMode(file, "LIVE"));
+				add("publish", "version history…", "history", () => void this.openHistory(file));
 			} else {
 				add("publish", "sync now", "refresh-cw", () => void this.publish(file));
+				add("publish", "version history…", "history", () => void this.openHistory(file));
 				add("publish", "switch to Review mode", "eye", () => void this.setMode(file, "REVIEW"));
 			}
 			const n = rec.pendingEmbeds?.length ?? 0;
@@ -1346,6 +1351,50 @@ export default class LinvauPlugin extends Plugin {
 		} catch (e) {
 			new Notice(e instanceof ApiError && e.status === 404 && !e.code
 				? "LINVAU: the server does not support Review mode yet (needs API 0.5.0)."
+				: `LINVAU: ${errMsg(e)}`);
+		}
+	}
+
+	/** Version history (API 0.23.0). Restoring never touches the file in the vault: only the published copy changes. */
+	async openHistory(file: TFile) {
+		const rec = this.data.notes[file.path];
+		if (!rec) return;
+		try {
+			if (this.sync.isDirty(file.path) || this.sync.isInFlight(file.path)) await this.sync.flush(file.path);
+			const list = await this.api.versions(rec.noteId);
+			new HistoryModal(this.app, file.basename, list, rec.mode === "REVIEW", {
+				text: async (n) => {
+					try { return (await this.api.versionText(rec.noteId, n)).markdown; }
+					catch (e) { new Notice(`LINVAU: ${errMsg(e)}`); return null; }
+				},
+				restore: async (n) => {
+					try {
+						const res = await this.api.restoreVersion(rec.noteId, n);
+						if (res.pending) rec.pendingVersion = res.pending.version;
+						else rec.pendingVersion = null;
+						// The published copy moved on; keep the device in step so its next save is not seen as a conflict.
+						if (!res.pending || res.unchanged) rec.version = res.version;
+						rec.lastSyncAt = Date.now();
+						await this.saveState();
+						this.logger.info(`restored v${n}${res.pending ? ` as pending v${res.pending.version}` : ` as v${res.version}`}: ${file.path}`);
+						new Notice(res.unchanged ? `LINVAU: v${n} is already what readers see.`
+							: res.pending ? `LINVAU: v${n} restored as a pending change. Publish it from \u201cpublish revision\u201d.`
+							: `LINVAU: v${n} restored as version ${res.version}. Your note in Obsidian is unchanged; your next edit publishes your local text.`);
+						this.refreshUi();
+						return true;
+					} catch (e) {
+						new Notice(e instanceof ApiError && e.code === "assets_missing"
+							? "LINVAU: some attachments of that version no longer exist, so it cannot be restored."
+							: e instanceof ApiError && e.status === 404 && !e.code
+								? "LINVAU: the server does not support version history yet (needs API 0.23.0)."
+								: `LINVAU: ${errMsg(e)}`);
+						return false;
+					}
+				},
+			}).open();
+		} catch (e) {
+			new Notice(e instanceof ApiError && e.status === 404 && !e.code
+				? "LINVAU: the server does not support version history yet (needs API 0.23.0)."
 				: `LINVAU: ${errMsg(e)}`);
 		}
 	}

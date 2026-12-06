@@ -16,6 +16,8 @@ export interface PendingInfo { version: number; hash: string; at: string }
 export interface PublishedVersion { version: number; publishedAt: string; url: string; unchanged?: boolean; renderMs?: number; assets?: number; panel?: number;
 	/** API 0.5.0, Review mode: the save is waiting as this pending version (null: nothing pending). */
 	pending?: PendingInfo | null; }
+export interface VersionInfo { version: number; title: string; bytes: number; createdAt: string; current: boolean; pending: boolean }
+export interface VersionList { current: number; pending: number | null; plan: { pro: boolean; maxVersions: number; days: number }; versions: VersionInfo[] }
 export type NoteMode = "LIVE" | "REVIEW";
 export interface ReviewInfo {
 	mode: NoteMode;
@@ -181,6 +183,12 @@ export class LinvauApi {
 	}
 	review(id: string) { return this.authed<ReviewInfo>("GET", `/v1/notes/${id}/review`); }
 	publishRevision(id: string, hash: string) { return this.authed<{ version: number; publishedAt: string; url: string }>("POST", `/v1/notes/${id}/publish-revision`, { body: { hash } }); }
+	/** API 0.23.0: version history (author only). Restoring creates a NEW version, or a pending one in Review mode. */
+	versions(id: string) { return this.authed<VersionList>("GET", `/v1/notes/${id}/versions`); }
+	versionText(id: string, n: number) { return this.authed<{ version: number; title: string; markdown: string; createdAt: string; current: boolean }>("GET", `/v1/notes/${id}/versions/${n}`); }
+	restoreVersion(id: string, n: number) {
+		return this.authed<{ version: number; url: string; unchanged?: boolean; restoredFrom: number; pending?: { version: number; hash: string; at: string } | null }>("POST", `/v1/notes/${id}/versions/${n}/restore`);
+	}
 	discardPending(id: string) { return this.authed<{ ok: boolean }>("DELETE", `/v1/notes/${id}/pending`); }
 	/** API 0.12.0 (Pro): custom link name and search indexing. */
 	setLink(id: string, body: { slug?: string | null; indexable?: boolean }) { return this.authed<{ slug: string | null; indexable: boolean }>("PUT", `/v1/notes/${id}/link`, { body }); }

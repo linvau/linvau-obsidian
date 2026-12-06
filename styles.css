@@ -151,3 +151,6 @@
 .linvau-ask .linvau-sem.is-no { background: rgba(var(--color-red-rgb), 0.14); }
 .linvau-ask .linvau-sem.is-no b, .linvau-ask .linvau-sem.is-no .linvau-sem-icon { color: var(--color-red); }
 .linvau-ask .linvau-ask-summary { padding: var(--size-4-2) var(--size-4-3); border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-secondary); font-style: italic; user-select: text; }
+
+.linvau-history .linvau-history-preview { max-height: 240px; overflow: auto; white-space: pre-wrap; font-size: var(--font-ui-smaller); padding: var(--size-4-2); background: var(--background-secondary); border-radius: var(--radius-s); }
+.linvau-history .linvau-history-list { max-height: 320px; overflow: auto; }
