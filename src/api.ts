@@ -25,7 +25,7 @@ export interface ReviewInfo {
 	pending: { version: number; title: string; markdown: string; hash: string; at: string } | null;
 	previewUrl: string | null;
 }
-export interface RemoteNote { noteId: string; shareId: string; url: string; state: string; version: number; hash: string | null; path: string; updatedAt: string; protected?: boolean; mode?: NoteMode; pendingVersion?: number | null; pendingHash?: string | null; audioEnabled?: boolean }
+export interface RemoteNote { noteId: string; shareId: string; url: string; state: string; version: number; hash: string | null; path: string; updatedAt: string; protected?: boolean; mode?: NoteMode; pendingVersion?: number | null; pendingHash?: string | null; audioEnabled?: boolean; theme?: string | null }
 export interface Me { ok: boolean; owner: string; legacy: boolean; user: { id: string; email: string } | null; device: { id: string } | null }
 export interface LoginResult {
 	accessToken: string; accessExpiresAt: string; refreshToken: string; refreshExpiresAt: string;
@@ -55,6 +55,11 @@ export interface AskResult {
 	ok: boolean; mode: "review" | "question"; partial: boolean; result?: AskReview; answer?: string;
 	usage: { plan: "pro" | "free"; limit: number; remaining: number; trial: { limit: number; used: number; remaining: number } };
 }
+/** API 0.25.0: predefined reader themes. The catalog comes from the server. */
+export interface Palette { bg: string; fg: string; muted: string; border: string; code: string; accent: string }
+export interface ThemeInfo { id: string; names: { en: string; es: string; pt: string; de: string }; about: { en: string; es: string; pt: string; de: string }; font: string; light: Palette; dark: Palette }
+export interface ThemeCatalog { themes: ThemeInfo[]; pro: boolean }
+
 /** API 0.19.0: "Listen" (text to audio in the reader). Conversions are counted per author account. */
 export type AudioStatus =
 	| { available: false; reason?: string }
@@ -150,6 +155,10 @@ export class LinvauApi {
 	// ── ask about this note (API 0.18.0)
 	askStatus() { return this.authed<AskStatus>("GET", "/v1/ask/status"); }
 	ask(body: { title: string; markdown: string; mode: "review" | "question"; question?: string; lang?: string; goal?: AskGoal }) { return this.authed<AskResult>("POST", "/v1/ask", { body }); }
+
+	// ── reader themes (API 0.25.0, Pro)
+	themes() { return this.authed<ThemeCatalog>("GET", "/v1/themes"); }
+	setTheme(id: string, theme: string | null) { return this.authed<{ theme: string | null }>("PUT", `/v1/notes/${id}/theme`, { body: { theme } }); }
 
 	// ── listen (API 0.19.0)
 	audioStatus() { return this.authed<AudioStatus>("GET", "/v1/audio/status"); }

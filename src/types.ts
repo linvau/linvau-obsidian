@@ -36,6 +36,8 @@ export interface NoteRecord {
 	pendingVersion?: number | null;
 	/** "Listen" is on for this note: readers get a button that reads it aloud (API 0.19.0). */
 	audioEnabled?: boolean;
+	/** Reader theme chosen for this note (API 0.25.0, Pro); null/absent = the note's own style. */
+	theme?: string | null;
 }
 
 export interface LinvauSettings {

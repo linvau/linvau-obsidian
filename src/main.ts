@@ -18,6 +18,7 @@ import { ConnectModal, connectedNotice } from "./connectModal";
 import { PasswordModal } from "./passwordModal";
 import { ReviewModal } from "./reviewModal";
 import { HistoryModal } from "./historyModal";
+import { ThemeModal } from "./themeModal";
 import { QrModal } from "./qrModal";
 import { UpgradeModal, openExternal } from "./plan";
 
@@ -420,6 +421,7 @@ export default class LinvauPlugin extends Plugin {
 			// Review mode and pending version, possibly changed on another device (API 0.5.0).
 			if (r.mode) rec.mode = r.mode;
 			if (typeof r.audioEnabled === "boolean") rec.audioEnabled = r.audioEnabled;
+			if (r.theme !== undefined) rec.theme = r.theme;
 			if (r.pendingVersion !== undefined) rec.pendingVersion = r.pendingVersion;
 			// A revision published from another device with the content this device already has.
 			if (r.hash && r.hash === rec.hash && r.version > rec.version) rec.version = r.version;
@@ -1005,6 +1007,8 @@ export default class LinvauPlugin extends Plugin {
 			checkCallback: when((r) => usable(r) && r.mode === "REVIEW", (f) => void this.setMode(f, "LIVE")) });
 		this.addCommand({ id: "publish-revision", name: "Publish revision of current note…", icon: "send",
 			checkCallback: when((r) => r.mode === "REVIEW" && r.state !== "ORPHAN", (f) => void this.openReview(f)) });
+		this.addCommand({ id: "reader-theme", name: "Reader theme of current note\u2026", icon: "palette",
+			checkCallback: when((r) => r.state === "ACTIVE", (f) => void this.openThemes(f)) });
 		this.addCommand({ id: "version-history", name: "Version history of current note…", icon: "history",
 			checkCallback: when((r) => r.state !== "ORPHAN", (f) => void this.openHistory(f)) });
 		this.addCommand({ id: "discard-pending", name: "Discard pending changes of current note", icon: "undo-2",
@@ -1105,9 +1109,11 @@ export default class LinvauPlugin extends Plugin {
 				if (rec.pendingVersion) add("publish", "discard pending changes…", "undo-2", () => this.confirmDiscard(file));
 				add("publish", "switch to Live mode", "radio", () => void this.setMode(file, "LIVE"));
 				add("publish", "version history…", "history", () => void this.openHistory(file));
+				add("publish", "reader theme…", "palette", () => void this.openThemes(file));
 			} else {
 				add("publish", "sync now", "refresh-cw", () => void this.publish(file));
 				add("publish", "version history…", "history", () => void this.openHistory(file));
+				add("publish", "reader theme…", "palette", () => void this.openThemes(file));
 				add("publish", "switch to Review mode", "eye", () => void this.setMode(file, "REVIEW"));
 			}
 			const n = rec.pendingEmbeds?.length ?? 0;
@@ -1356,6 +1362,36 @@ export default class LinvauPlugin extends Plugin {
 	}
 
 	/** Version history (API 0.23.0). Restoring never touches the file in the vault: only the published copy changes. */
+	/** Reader theme of a note (API 0.25.0, Pro): opens the picker; the choice is a setting of the note, not a new version. */
+	async openThemes(file: TFile) {
+		const rec = this.data.notes[file.path];
+		if (!rec) return;
+		try {
+			const catalog = await this.api.themes();
+			new ThemeModal(this.app, file.basename, catalog, rec.theme ?? null, async (theme) => {
+				try {
+					await this.api.setTheme(rec.noteId, theme);
+					rec.theme = theme;
+					await this.saveState();
+					const name = theme ? catalog.themes.find((t) => t.id === theme)?.names.en ?? theme : "My own style";
+					this.logger.info(`reader theme ${theme ?? "default"}: ${file.path}`);
+					new Notice(`LINVAU: theme \u201c${name}\u201d applied. Readers see it within seconds.`);
+					this.refreshUi();
+					return true;
+				} catch (e) {
+					new Notice(e instanceof ApiError && e.code === "pro_only" ? "LINVAU: themes are a Pro feature."
+						: e instanceof ApiError && e.status === 404 && !e.code ? "LINVAU: the server does not support themes yet (needs API 0.25.0)."
+						: `LINVAU: ${errMsg(e)}`);
+					return false;
+				}
+			}).open();
+		} catch (e) {
+			new Notice(e instanceof ApiError && e.status === 404 && !e.code
+				? "LINVAU: the server does not support themes yet (needs API 0.25.0)."
+				: `LINVAU: ${errMsg(e)}`);
+		}
+	}
+
 	async openHistory(file: TFile) {
 		const rec = this.data.notes[file.path];
 		if (!rec) return;

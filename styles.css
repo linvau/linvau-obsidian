@@ -154,3 +154,18 @@
 
 .linvau-history .linvau-history-preview { max-height: 240px; overflow: auto; white-space: pre-wrap; font-size: var(--font-ui-smaller); padding: var(--size-4-2); background: var(--background-secondary); border-radius: var(--radius-s); }
 .linvau-history .linvau-history-list { max-height: 320px; overflow: auto; }
+
+/* Reader themes (API 0.25.0) */
+.linvau-themes .linvau-themes-pro { margin: var(--size-4-2) 0; padding: var(--size-4-2) var(--size-4-3); border-radius: var(--radius-s); background: var(--background-secondary); color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.linvau-themes .linvau-themes-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: var(--size-4-3); margin-top: var(--size-4-3); }
+.linvau-themes .linvau-theme-card { display: flex; flex-direction: column; align-items: stretch; gap: var(--size-4-1); height: auto; padding: var(--size-4-2); text-align: left; white-space: normal; border: 2px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-primary); color: var(--text-normal); cursor: pointer; box-shadow: none; }
+.linvau-themes .linvau-theme-card:hover { border-color: var(--background-modifier-border-hover); }
+.linvau-themes .linvau-theme-card.is-selected { border-color: var(--interactive-accent); }
+.linvau-themes .linvau-theme-card.is-locked { opacity: .6; }
+.linvau-themes .linvau-theme-card.is-busy { opacity: .5; pointer-events: none; }
+.linvau-themes .linvau-theme-prev { padding: var(--size-4-2); border: 1px solid var(--background-modifier-border); border-radius: var(--radius-s); background: var(--background-secondary); }
+.linvau-themes .linvau-theme-h { font-size: 1.25em; font-weight: 600; line-height: 1.2; margin-bottom: 6px; }
+.linvau-themes .linvau-theme-line { height: 4px; margin: 5px 0; border-radius: 2px; opacity: .55; background: var(--text-faint); }
+.linvau-themes .linvau-theme-line.is-link { width: 45%; opacity: 1; }
+.linvau-themes .linvau-theme-name { font-weight: 600; margin-top: var(--size-4-1); }
+.linvau-themes .linvau-theme-about { color: var(--text-muted); font-size: var(--font-ui-smaller); }
