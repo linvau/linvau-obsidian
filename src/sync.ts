@@ -4,6 +4,14 @@ import { ApiError, isAuthLost } from "./api";
 import { errMsg, fmtMs } from "./util";
 import { MAX_ASSETS_PER_NOTE, MAX_NOTE_BYTES, type NoteRecord } from "./types";
 
+/** Obsidian's "Strict line breaks" option (Settings → Editor). Off by default: a single newline then shows as a line break. */
+function strictLineBreaks(app: unknown): boolean {
+	try {
+		const v = (app as { vault?: { getConfig?: (k: string) => unknown } }).vault?.getConfig?.("strictLineBreaks");
+		return v === true;
+	} catch { return false; }
+}
+
 const RETRY_DELAYS_MS = [5_000, 15_000, 60_000];
 
 /**
@@ -235,7 +243,7 @@ export class SyncEngine {
 			// Too many embedded files: say so now, before uploading dozens of files that could never be published.
 			const uniqueAssets = new Set(payload.assets.map((a) => a.hash)).size;
 			if (uniqueAssets > MAX_ASSETS_PER_NOTE) {
-				throw new ApiError(413, `This note has ${uniqueAssets} embedded files and LINVAU publishes up to ${MAX_ASSETS_PER_NOTE} per note. Remove some embeds or split the note into two, then save again.`, "too_many_assets");
+				throw new ApiError(413, `This note has ${uniqueAssets} embedded files and the most LINVAU publishes per note is ${MAX_ASSETS_PER_NOTE}. Remove some embeds or split the note into two, then save again.`, "too_many_assets");
 			}
 
 			// Attachments first: upload only the files the server does not have, then publish the
@@ -262,6 +270,7 @@ export class SyncEngine {
 				title: payload.title, markdown: payload.markdown, hash: payload.hash,
 				assets: payload.assets.map((a) => a.hash), panel: payload.panel, ...(payload.style ? { style: payload.style } : {}), ...(payload.lang ? { lang: payload.lang } : {}),
 				baseVersion: rec.version, ...(rec.forcePublish ? { force: true } : {}),
+				...(strictLineBreaks(plugin.app) ? { strictBreaks: true } : {}),
 			});
 			const now = Date.now();
 			const api = now - t0;

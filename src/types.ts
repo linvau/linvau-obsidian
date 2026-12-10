@@ -98,4 +98,5 @@ export const MAX_LATENCY_SAMPLES = 500;
 /** Text limit per note (P-10): 400 KB, about 200 pages. The server checks it too. */
 export const MAX_NOTE_BYTES = 400 * 1024;
 /** Embedded files (images, attachments, drawings) one note can carry. The server applies the same limit. */
-export const MAX_ASSETS_PER_NOTE = 60;
+/** Highest limit of any plan (Pro). Free is 60: the server checks before anything is uploaded and says which limit applies. */
+export const MAX_ASSETS_PER_NOTE = 150;
