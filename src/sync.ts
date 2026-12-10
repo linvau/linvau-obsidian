@@ -2,7 +2,7 @@ import { Notice, Platform, TFile } from "obsidian";
 import type LinvauPlugin from "./main";
 import { ApiError, isAuthLost } from "./api";
 import { errMsg, fmtMs } from "./util";
-import { MAX_NOTE_BYTES, type NoteRecord } from "./types";
+import { MAX_ASSETS_PER_NOTE, MAX_NOTE_BYTES, type NoteRecord } from "./types";
 
 const RETRY_DELAYS_MS = [5_000, 15_000, 60_000];
 
@@ -232,6 +232,12 @@ export class SyncEngine {
 			const savedAt = this.lastSave.get(path) ?? t0;
 			const burstStart = this.dirtySince.get(path) ?? savedAt;
 
+			// Too many embedded files: say so now, before uploading dozens of files that could never be published.
+			const uniqueAssets = new Set(payload.assets.map((a) => a.hash)).size;
+			if (uniqueAssets > MAX_ASSETS_PER_NOTE) {
+				throw new ApiError(413, `This note has ${uniqueAssets} embedded files and LINVAU publishes up to ${MAX_ASSETS_PER_NOTE} per note. Remove some embeds or split the note into two, then save again.`, "too_many_assets");
+			}
+
 			// Attachments first: upload only the files the server does not have, then publish the
 			// version that refers to them. Readers never see a version with missing images.
 			let uploaded = 0;
@@ -295,10 +301,16 @@ export class SyncEngine {
 			await plugin.saveState();
 		} catch (e) {
 			const status = e instanceof ApiError ? e.status : 0;
-			// 503 comes from the hosting platform when a publish exceeds its processing limits.
+			// A server-side failure (5xx) is never shown raw: the server's own calm message when it sent one,
+			// otherwise a plain sentence. 503 comes from the hosting platform when a publish exceeds its processing limits.
+			const serverSide = status >= 500 && !(e instanceof ApiError && e.code === "server_error");
 			const msg = status === 503
-				? "the server could not process this note (HTTP 503) — it may be too large or too complex"
-				: errMsg(e);
+				? "LINVAU could not process this note just now (it may be very large or complex). It will retry on its own."
+				: serverSide ? "LINVAU could not process this note just now. It will retry on its own." : errMsg(e);
+			if (e instanceof ApiError && e.code === "server_error") {
+				const ref = e.body.ref;
+				plugin.logger.warn(`server error ref ${typeof ref === "string" ? ref : "—"}: ${path}`);
+			}
 			if (e instanceof ApiError && e.code === "newer_version") {
 				// Not an error: another device is ahead. Wait for the vault sync instead of overwriting it.
 				this.retries.delete(path);
