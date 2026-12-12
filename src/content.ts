@@ -44,7 +44,7 @@ export interface Payload {
 	audio: boolean | null;
 }
 
-export interface NoteStyle { cssclasses: string[]; classes: string[]; css: string }
+export interface NoteStyle { cssclasses: string[]; classes: string[]; css: string; width?: "wide" }
 
 export interface BuildOptions {
 	assetsEnabled: boolean;
@@ -408,7 +408,12 @@ export class ContentBuilder {
 
 		const markdown = await transform(body, file, 0);
 		const panel = await this.buildPanel(props, file, opts, useAsset, skipped);
-		const style = opts.stylesEnabled === false ? undefined : await this.buildStyle(props, markdown, file, opts, useAsset, skipped);
+		let style = opts.stylesEnabled === false ? undefined : await this.buildStyle(props, markdown, file, opts, useAsset, skipped);
+		// Property linvau-ancho (or linvau-width): "amplio" / "wide" asks for a wider reading column.
+		const widthProp = props["linvau-ancho"] ?? props["linvau-width"];
+		if (typeof widthProp === "string" && /^(amplio|ancho|wide)$/i.test(widthProp.trim())) {
+			style = { cssclasses: [], classes: [], css: "", ...(style ?? {}), width: "wide" };
+		}
 		const langProp = props["linvau-lang"];
 		const lang = typeof langProp === "string" && /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,3}$/.test(langProp.trim()) ? langProp.trim() : undefined;
 		const hash = await sha256Hex(`${title}\n\u0000\n${markdown}\n\u0000\n${JSON.stringify(panel)}${style ? `\n\u0000\n${JSON.stringify(style)}` : ""}${lang ? `\n\u0000\nlang:${lang}` : ""}`);
