@@ -44,7 +44,7 @@ export interface Payload {
 	audio: boolean | null;
 }
 
-export interface NoteStyle { cssclasses: string[]; classes: string[]; css: string; width?: "wide" }
+export interface NoteStyle { cssclasses: string[]; classes: string[]; css: string; width?: "wide"; outline?: "hidden"; navbar?: "auto" }
 
 export interface BuildOptions {
 	assetsEnabled: boolean;
@@ -413,6 +413,16 @@ export class ContentBuilder {
 		const widthProp = props["linvau-ancho"] ?? props["linvau-width"];
 		if (typeof widthProp === "string" && /^(amplio|ancho|wide)$/i.test(widthProp.trim())) {
 			style = { cssclasses: [], classes: [], css: "", ...(style ?? {}), width: "wide" };
+		}
+		// Property linvau-outline: false (or "hidden") removes the outline panel from the reader. Pro.
+		const outlineProp = props["linvau-outline"];
+		if (outlineProp === false || (typeof outlineProp === "string" && /^(false|no|off|hidden|oculto|ocultar)$/i.test(outlineProp.trim()))) {
+			style = { cssclasses: [], classes: [], css: "", ...(style ?? {}), outline: "hidden" };
+		}
+		// Property linvau-navbar: auto hides the top bar until the pointer reaches the top edge (desktop). Pro.
+		const navbarProp = props["linvau-navbar"];
+		if (typeof navbarProp === "string" && /^(auto|autohide|auto-hide|automatico|autom\u00e1tico|hover)$/i.test(navbarProp.trim())) {
+			style = { cssclasses: [], classes: [], css: "", ...(style ?? {}), navbar: "auto" };
 		}
 		const langProp = props["linvau-lang"];
 		const lang = typeof langProp === "string" && /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,3}$/.test(langProp.trim()) ? langProp.trim() : undefined;
