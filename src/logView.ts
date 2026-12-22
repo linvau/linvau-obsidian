@@ -223,7 +223,7 @@ export class LinvauLogView extends ItemView {
 				onClick: () => plugin.setMode(file, review ? "LIVE" : "REVIEW"),
 			});
 			const n = rec.pendingEmbeds?.length ?? 0;
-			this.button(pub, { label: n ? `Embedded content… (${n})` : "Embedded content…", icon: "layers", tip: "Choose which embedded notes, files or web pages are shown in the reader's side panel.", onClick: () => { plugin.openEmbeds(file); } });
+			this.button(pub, { label: n ? `Embedded content and links… (${n})` : "Embedded content and links…", icon: "layers", tip: "Choose which linked notes readers can open, and which embedded notes, files or web pages are shown in the reader's side panel.", onClick: () => { plugin.openEmbeds(file); } });
 			this.button(pub, { label: rec.protected ? "Change password…" : "Protect with a password…", icon: "lock", tip: "Readers need a password to open the note. Only people who have it can read it.", onClick: () => { plugin.openPassword(file); } });
 			if (rec.protected) this.button(pub, { label: "Remove password…", icon: "unlock", tip: "Anyone with the link can read the note again.", onClick: () => { plugin.confirmRemovePassword(file); } });
 		}

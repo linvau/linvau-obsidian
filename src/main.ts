@@ -92,6 +92,7 @@ export default class LinvauPlugin extends Plugin {
 		}
 		this.sync = new SyncEngine(this);
 		this.builder = new ContentBuilder(this.app);
+		this.checkLinks(); // starting point for the addresses of linked notes
 
 		this.addSettingTab(new LinvauSettingTab(this.app, this));
 		this.registerView(LOG_VIEW_TYPE, (leaf: WorkspaceLeaf) => new LinvauLogView(leaf, this));
@@ -184,6 +185,7 @@ export default class LinvauPlugin extends Plugin {
 	}
 
 	async saveState() {
+		if (this.sync) this.checkLinks();
 		this.data.log = this.logger.entries.slice(-200);
 		await this.saveData(this.data);
 	}
@@ -822,6 +824,8 @@ export default class LinvauPlugin extends Plugin {
 			for (const r of Object.values(this.data.notes)) {
 				const i = r.approvedEmbeds?.indexOf(oldPath) ?? -1;
 				if (i >= 0) r.approvedEmbeds![i] = f.path;
+				const j = r.approvedLinks?.indexOf(oldPath) ?? -1;
+				if (j >= 0) r.approvedLinks![j] = f.path;
 			}
 			const rec = this.data.notes[oldPath];
 			if (!rec) return;
@@ -878,16 +882,37 @@ export default class LinvauPlugin extends Plugin {
 		}
 	}
 
-	buildOptions(rec: Pick<NoteRecord, "assetsEnabled" | "approvedEmbeds">): BuildOptions {
+	buildOptions(rec: Pick<NoteRecord, "assetsEnabled" | "approvedEmbeds" | "approvedLinks">): BuildOptions {
 		return {
 			assetsEnabled: rec.assetsEnabled !== false,
 			approvedEmbeds: new Set(rec.approvedEmbeds ?? []),
+			approvedLinks: new Set(rec.approvedLinks ?? []),
+			publishedUrl: (p) => this.publishedUrl(p),
 			stylesEnabled: this.data.settings.publishStyles !== false,
 			publishedNoteId: (p) => {
 				const r = this.data.notes[p];
 				return r && (r.state === "ACTIVE" || r.state === "PUBLISHING") ? r.noteId : null;
 			},
 		};
+	}
+
+	private publishedUrl(path: string): string | null {
+		const r = this.data.notes[path];
+		return r && r.url && (r.state === "ACTIVE" || r.state === "PUBLISHING") ? r.url : null;
+	}
+
+	/** Address last seen for each note's approved links, so a change in a target republishes the notes that link to it. */
+	private linkSigs = new Map<string, string>();
+
+	private checkLinks() {
+		for (const [path, rec] of Object.entries(this.data.notes)) {
+			if (!rec.approvedLinks?.length) continue;
+			const sig = rec.approvedLinks.map((p) => this.publishedUrl(p) ?? "").join("|");
+			const before = this.linkSigs.get(path);
+			this.linkSigs.set(path, sig);
+			// The first look only records the starting point; unchanged content is not sent again.
+			if (before !== undefined && before !== sig) this.sync.markDirty(path, "dependency");
+		}
 	}
 
 	/** Builds what will be published for a note and keeps the author informed about what is left out. */
@@ -900,7 +925,7 @@ export default class LinvauPlugin extends Plugin {
 		rec.pendingEmbeds = payload.pendingEmbeds;
 		if (fresh.length) {
 			this.logger.warn(`${fresh.length} embedded note(s) not published until you approve them: ${rec.path}`);
-			this.notify(`LINVAU: ${fresh.length} embedded note(s) in “${file.basename}” are not published. Right-click the note → “Embedded content…” to approve them.`);
+			this.notify(`LINVAU: ${fresh.length} embedded note(s) in “${file.basename}” are not published. Right-click the note → “Embedded content and links…” to approve them.`);
 		}
 		const sig = payload.skipped.join(" | ");
 		if (sig && this.lastSkipped.get(rec.path) !== sig) {
@@ -1022,7 +1047,7 @@ export default class LinvauPlugin extends Plugin {
 				if (!checking) this.confirmRemovePassword(f);
 				return true;
 			} });
-		this.addCommand({ id: "embedded-content", name: "Embedded content of current note…", icon: "layers",
+		this.addCommand({ id: "embedded-content", name: "Embedded content and links of current note…", icon: "layers",
 			checkCallback: withActive((f) => void this.openEmbeds(f), true) });
 		this.addCommand({ id: "open-panel", name: "Open sync panel", icon: "radio", callback: () => void this.openLogView() });
 		this.addCommand({ id: "sync-all", name: "Sync all published notes", icon: "refresh-cw", callback: () => this.syncAll() });
@@ -1117,7 +1142,7 @@ export default class LinvauPlugin extends Plugin {
 				add("publish", "switch to Review mode", "eye", () => void this.setMode(file, "REVIEW"));
 			}
 			const n = rec.pendingEmbeds?.length ?? 0;
-			add("publish", `embedded content…${n ? ` (${n} pending)` : ""}`, "layers", () => void this.openEmbeds(file));
+			add("publish", `embedded content and links…${n ? ` (${n} pending)` : ""}`, "layers", () => void this.openEmbeds(file));
 			add("share", "open link", "external-link", () => this.openLink(rec));
 			add("share", "copy link", "link", () => void this.copyLink(rec));
 			add("share", "QR code…", "qr-code", () => this.showQr(file));
@@ -1165,11 +1190,11 @@ export default class LinvauPlugin extends Plugin {
 		try {
 			// Look at what the note contains before anything leaves the device.
 			const scan = await this.builder.build(file, this.buildOptions({}));
-			if (scan.assets.length || scan.pendingEmbeds.length || scan.panel.length || scan.skipped.length) {
-				new EmbedsModal(this.app, this, file, { assetsEnabled: true, approvedEmbeds: [] }, "publish",
+			if (scan.assets.length || scan.pendingEmbeds.length || scan.linkedNotes.length || scan.panel.length || scan.skipped.length) {
+				new EmbedsModal(this.app, this, file, { assetsEnabled: true, approvedEmbeds: [], approvedLinks: [] }, "publish",
 					(choice) => void this.createAndPublish(file, choice)).open();
 			} else {
-				await this.createAndPublish(file, { assetsEnabled: true, approvedEmbeds: [] });
+				await this.createAndPublish(file, { assetsEnabled: true, approvedEmbeds: [], approvedLinks: [] });
 			}
 		} catch (e) {
 			this.logger.error(`publish failed: ${errMsg(e)}`);
@@ -1177,7 +1202,7 @@ export default class LinvauPlugin extends Plugin {
 		}
 	}
 
-	private async createAndPublish(file: TFile, choice: { assetsEnabled: boolean; approvedEmbeds: string[] }) {
+	private async createAndPublish(file: TFile, choice: { assetsEnabled: boolean; approvedEmbeds: string[]; approvedLinks: string[] }) {
 		try {
 			// Too large (P-10): say so before creating a link that could never show the note.
 			const preview = await this.builder.build(file, this.buildOptions(choice));
@@ -1191,7 +1216,7 @@ export default class LinvauPlugin extends Plugin {
 			const rec: NoteRecord = {
 				noteId: created.noteId, shareId: created.shareId, url: created.url, path: file.path,
 				state: "PUBLISHING", version: 0, hash: null, lastSyncAt: null,
-				assetsEnabled: choice.assetsEnabled, approvedEmbeds: choice.approvedEmbeds,
+				assetsEnabled: choice.assetsEnabled, approvedEmbeds: choice.approvedEmbeds, approvedLinks: choice.approvedLinks,
 				// Embeds the author just saw in the dialog and left unchecked need no second notice.
 				pendingEmbeds: preview.pendingEmbeds,
 			};
@@ -1213,10 +1238,12 @@ export default class LinvauPlugin extends Plugin {
 		const rec = this.data.notes[file.path];
 		if (!rec) return;
 		new EmbedsModal(this.app, this, file,
-			{ assetsEnabled: rec.assetsEnabled !== false, approvedEmbeds: rec.approvedEmbeds ?? [] }, "manage",
+			{ assetsEnabled: rec.assetsEnabled !== false, approvedEmbeds: rec.approvedEmbeds ?? [], approvedLinks: rec.approvedLinks ?? [] }, "manage",
 			(choice) => {
 				rec.assetsEnabled = choice.assetsEnabled;
 				rec.approvedEmbeds = choice.approvedEmbeds;
+				rec.approvedLinks = choice.approvedLinks;
+				this.linkSigs.delete(file.path);
 				this.logger.info(`embedded content updated (${choice.approvedEmbeds.length} note(s) approved, attachments ${choice.assetsEnabled ? "on" : "off"}): ${file.path}`);
 				void this.saveState();
 				this.sync.markDirty(file.path, "embeds");

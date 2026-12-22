@@ -60,9 +60,9 @@ export function runChecks(app: App, plugin: LinvauPlugin, file: TFile, md: strin
 	}
 	const list = (s: Iterable<string>) => [...s].slice(0, 5).join(", ") + (new Set(s).size > 5 ? "…" : "");
 	if (unshared.size) warn(`Links to notes that are not shared (readers see only the text): ${list(unshared)}.`);
-	else if ((cache?.links?.length ?? 0) > 0) ok("Every linked note is shared, or the links point outside the vault.");
+	else if ((cache?.links?.length ?? 0) > 0) ok("Every linked note is shared, or the links point outside the vault. Turn links on in “Embedded content and links”.");
 	if (unresolved.size) warn(`Links or embeds that do not resolve in your vault: ${list(unresolved)}.`);
-	if (noteEmbeds.size) warn(`Embedded notes need your approval before readers see them (“Embedded content”): ${list(noteEmbeds)}.`);
+	if (noteEmbeds.size) warn(`Embedded notes need your approval before readers see them (“Embedded content and links”): ${list(noteEmbeds)}.`);
 	if (bigFiles.length) warn(`Attachments over ${MAX_ASSET_BYTES / 1e6} MB are not published: ${list(bigFiles)}.`);
 
 	const hits = new Map<string, number>();

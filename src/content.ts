@@ -30,6 +30,8 @@ export interface Payload {
 	pendingEmbeds: string[];
 	/** Embedded notes included because the author approved them (vault paths). */
 	includedEmbeds: string[];
+	/** Other notes this one links to with [[…]] that are published and active: the author may turn each link on. */
+	linkedNotes: string[];
 	/** Things that could not be published, with the reason (shown to the author only). */
 	skipped: string[];
 	/** Files this note's published content depends on, besides itself. */
@@ -49,12 +51,18 @@ export interface NoteStyle { cssclasses: string[]; classes: string[]; css: strin
 export interface BuildOptions {
 	assetsEnabled: boolean;
 	approvedEmbeds: Set<string>;
+	/** Vault paths of linked notes the author allowed readers to open. */
+	approvedLinks: Set<string>;
+	/** Returns the reader address of a vault path that is published and active. */
+	publishedUrl: (path: string) => string | null;
 	/** Returns the LINVAU note id if that vault path is published and active (for side-panel notes). */
 	publishedNoteId: (path: string) => string | null;
 	/** Send the CSS snippet rules for the classes this note uses. */
 	stylesEnabled?: boolean;
 }
 
+const VIDEO_EXT = new Set(["mp4", "webm", "mov"]);
+const AUDIO_EXT = new Set(["mp3", "wav", "m4a", "ogg"]);
 const IMAGE_EXT = new Set(["png", "jpg", "jpeg", "gif", "webp", "avif", "svg"]);
 const FILE_EXT = new Set(["pdf", "mp3", "wav", "m4a", "ogg", "mp4", "webm", "mov"]);
 /** Camera formats that neither Obsidian nor browsers display. */
@@ -306,6 +314,25 @@ export class ContentBuilder {
 			return ref;
 		};
 
+		const linked = new Set<string>();
+		// [[Note]] / [[Note|alias]] become real links only when the target is published AND the author turned
+		// that link on: a note's address is private, so it is never handed to readers without being asked.
+		// Anything else is left as written; the reader shows its visible text only.
+		const noteLinks = (text: string, source: TFile): Promise<string> =>
+			replaceAsync(text, /(!?)\[\[([^\[\]\n]+?)\]\]/g, async (m) => {
+				if (m[1]) return m[0];
+				const [target, ...rest] = m[2].split(/\\?\|/);
+				const name = target.split("#")[0].trim();
+				const dest = name ? this.app.metadataCache.getFirstLinkpathDest(name, source.path) : null;
+				if (!dest || dest.extension !== "md" || dest.path === file.path) return m[0];
+				const url = opts.publishedUrl(dest.path);
+				if (!url) return m[0];
+				linked.add(dest.path);
+				if (!opts.approvedLinks.has(dest.path)) return m[0];
+				const label = (rest.join("|").trim() || name).replace(/[\[\]]/g, "");
+				return `[${label}](${url})`;
+			});
+
 		const renderEmbed = async (target: string, label: string, width: string | undefined, source: TFile, depth: number): Promise<string> => {
 			const [linkpath, ...sub] = target.split("#");
 			const subpath = sub.join("#");
@@ -336,9 +363,11 @@ export class ContentBuilder {
 				if (!ref) return PLACEHOLDER;
 				// "|" is removed too: the embed may sit inside a table cell.
 				const clean = (s: string) => s.replace(/[[\]\n|]/g, " ").trim();
+				// An embedded video or audio file plays inside the note (API 0.27.0); PDF stays a file to open.
+				const play = VIDEO_EXT.has(ext) ? "#play=video" : AUDIO_EXT.has(ext) ? "#play=audio" : "";
 				return ref.image
 					? `![${clean(label)}](linvau-asset:${ref.hash}${width ? `#w=${width}` : ""})`
-					: `[${clean(label) || clean(dest.name)}](linvau-asset:${ref.hash})`;
+					: `[${clean(label) || clean(dest.name)}](linvau-asset:${ref.hash}${play})`;
 			}
 
 			if (ext === "md") {
@@ -369,6 +398,8 @@ export class ContentBuilder {
 		const transform = async (md: string, source: TFile, depth: number): Promise<string> => this.mermaidBlocks(await mapOutsideCode(md, async (text) => {
 				// Obsidian and HTML comments are private by definition (never sent); block ids are internal anchors.
 				text = text.replace(/%%[\s\S]*?%%/g, "").replace(/<!--[\s\S]*?-->/g, "").replace(/[ \t]\^[A-Za-z0-9-]+[ \t]*$/gm, "");
+				// First, and only on the note's own text: what an embed inserts was already handled by its own pass.
+				text = await noteLinks(text, source);
 				// ![[file]]  ![[file|alt]]  ![[image.png|300]]  ![[note#heading]]
 				text = await replaceAsync(text, /!\[\[([^\]\n]+?)\]\]/g, async (m) => {
 					// Inside a table the separator is written "\|" (Obsidian's own rule), so the backslash is not part of the name.
@@ -435,6 +466,7 @@ export class ContentBuilder {
 			panel,
 			pendingEmbeds: [...pending],
 			includedEmbeds: [...included],
+			linkedNotes: [...linked],
 			skipped,
 			deps: [...deps],
 			...(style ? { style } : {}),

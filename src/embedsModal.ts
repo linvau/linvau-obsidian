@@ -2,12 +2,13 @@ import { App, Modal, Setting, TFile } from "obsidian";
 import type LinvauPlugin from "./main";
 import type { Payload } from "./content";
 
-export interface EmbedChoice { assetsEnabled: boolean; approvedEmbeds: string[] }
+export interface EmbedChoice { assetsEnabled: boolean; approvedEmbeds: string[]; approvedLinks: string[] }
 
 /**
  * Shows what a note brings along before it is published (or while it is live):
  *  - images and attachments → published by default, can be turned off for this note;
  *  - embedded notes         → off by default, each one needs an explicit approval;
+ *  - links to other notes   → off by default; only published notes can be turned on;
  *  - side panel items       → listed, with the reminder that other sites control their own access.
  */
 export class EmbedsModal extends Modal {
@@ -19,11 +20,11 @@ export class EmbedsModal extends Modal {
 		private onConfirm: (choice: EmbedChoice) => void,
 	) {
 		super(app);
-		this.choice = { assetsEnabled: initial.assetsEnabled, approvedEmbeds: [...initial.approvedEmbeds] };
+		this.choice = { assetsEnabled: initial.assetsEnabled, approvedEmbeds: [...initial.approvedEmbeds], approvedLinks: [...initial.approvedLinks] };
 	}
 
 	onOpen() {
-		this.titleEl.setText(this.mode === "publish" ? `Publish “${this.file.basename}”` : `Embedded content of “${this.file.basename}”`);
+		this.titleEl.setText(this.mode === "publish" ? `Publish “${this.file.basename}”` : `Embedded content and links of “${this.file.basename}”`);
 		void this.render();
 	}
 
@@ -38,7 +39,7 @@ export class EmbedsModal extends Modal {
 		// Scan with attachments on and with the current approvals, to list everything the note refers to.
 		let scan: Payload;
 		try {
-			scan = await this.plugin.builder.build(this.file, this.plugin.buildOptions({ assetsEnabled: true, approvedEmbeds: this.choice.approvedEmbeds }));
+			scan = await this.plugin.builder.build(this.file, this.plugin.buildOptions({ assetsEnabled: true, approvedEmbeds: this.choice.approvedEmbeds, approvedLinks: this.choice.approvedLinks }));
 		} catch (e) {
 			contentEl.createEl("p", { text: `Could not read the note: ${e instanceof Error ? e.message : String(e)}` });
 			return;
@@ -79,6 +80,26 @@ export class EmbedsModal extends Modal {
 			}
 		} else {
 			contentEl.createEl("p", { cls: "setting-item-description", text: "This note does not embed other notes." });
+		}
+
+		// ── Links to other notes
+		const links = [...scan.linkedNotes].sort();
+		if (links.length) {
+			new Setting(contentEl).setName("Links to other notes").setHeading();
+			contentEl.createEl("p", {
+				cls: "setting-item-description",
+				text: "Turning a link on gives everyone who reads this note the address of the other one. Its password and pause still apply. Links left off, and links to notes that are not published, show as plain text.",
+			});
+			for (const path of links) {
+				new Setting(contentEl)
+					.setName(path.replace(/\.md$/, ""))
+					.setDesc("Readers can open this note")
+					.addToggle((t) => t.setValue(this.choice.approvedLinks.includes(path)).onChange((v) => {
+						const set = new Set(this.choice.approvedLinks);
+						if (v) set.add(path); else set.delete(path);
+						this.choice.approvedLinks = [...set];
+					}));
+			}
 		}
 
 		// ── Side panel

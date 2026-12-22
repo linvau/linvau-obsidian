@@ -16,6 +16,8 @@ export interface NoteRecord {
 	approvedEmbeds?: string[];
 	/** Embedded notes still waiting for approval (kept to notify only once and to show a count). */
 	pendingEmbeds?: string[];
+	/** Vault paths of linked notes whose [[link]] readers may open. */
+	approvedLinks?: string[];
 	/** The plugin (not the author) paused the link because the file disappeared: resume it when the file is back. */
 	autoPaused?: boolean;
 	/** Link options last applied on the server (API 0.12.0): a signature of slug + indexable. */
