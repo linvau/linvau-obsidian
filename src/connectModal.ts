@@ -113,7 +113,7 @@ export class ConnectModal extends Modal {
 		});
 		const input = contentEl.createEl("input", {
 			cls: "linvau-code-input",
-			attr: { type: "text", inputmode: "numeric", autocomplete: "one-time-code", maxlength: "6", placeholder: "000000", "aria-label": "6-digit code" },
+			attr: { type: "text", inputmode: "numeric", autocomplete: "one-time-code", placeholder: "000000", "aria-label": "6-digit code" },
 		});
 		const err = this.errorLine();
 		let resendBtn!: HTMLButtonElement;
