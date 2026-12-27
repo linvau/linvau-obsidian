@@ -4,6 +4,10 @@ Publish individual notes as **live links**. Choose a note, get a link, and every
 
 Readers need no account and no Obsidian.
 
+## Video
+
+[![Watch the LINVAU video](https://img.youtube.com/vi/1W1Ah0-rDhs/hqdefault.jpg)](https://youtu.be/1W1Ah0-rDhs)
+
 ## Install
 
 1. In Obsidian: **Settings → Community plugins → Browse**, search for **LINVAU**, install and enable it.
