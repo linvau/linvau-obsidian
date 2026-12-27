@@ -60,6 +60,10 @@ export class EmbedsModal extends Modal {
 			contentEl.createEl("p", { cls: "setting-item-description", text: "This note has no images or attachments." });
 		}
 
+		if (scan.subtitles.length) {
+			contentEl.createEl("p", { cls: "setting-item-description", text: `Subtitles published with the videos: ${scan.subtitles.join(", ")}` });
+		}
+
 		// ── Embedded notes
 		const embeds = [...new Set([...scan.includedEmbeds, ...scan.pendingEmbeds])].sort();
 		new Setting(contentEl).setName("Embedded notes").setHeading();

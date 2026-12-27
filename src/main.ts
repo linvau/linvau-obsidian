@@ -892,8 +892,11 @@ export default class LinvauPlugin extends Plugin {
 
 	/** A file that a published note shows (an image, an approved embedded note) changed: republish that note. */
 	private markDependents(path: string) {
+		// A new subtitle file is not a dependency yet: look for the video it belongs to.
+		const video = /\.vtt$/i.test(path) ? path.replace(/(\.[a-z]{2,3}(-[a-z]{2,4})?)?\.vtt$/i, ".").toLowerCase() : null;
 		for (const [notePath, files] of this.deps) {
-			if (files.has(path)) this.sync.markDirty(notePath, "dependency");
+			const hit = files.has(path) || (video !== null && [...files].some((f) => f.toLowerCase().startsWith(video) && /^(mp4|webm|mov)$/i.test(f.slice(video.length))));
+			if (hit) this.sync.markDirty(notePath, "dependency");
 		}
 	}
 

@@ -36,6 +36,8 @@ export interface Payload {
 	linkedNotes: string[];
 	/** Things that could not be published, with the reason (shown to the author only). */
 	skipped: string[];
+	/** Names of the subtitle files published with the videos of the note. */
+	subtitles: string[];
 	/** Files this note's published content depends on, besides itself. */
 	deps: string[];
 	/** Note styles (API 0.7.0): classes the note uses and the snippet CSS that mentions them. */
@@ -154,9 +156,22 @@ function extractSubpath(body: string, subpath: string): string {
 
 const mb = (bytes: number) => `${(bytes / 1e6).toFixed(1)} MB`;
 
+/** Subtitle files next to a video: "name.vtt" or "name.es.vtt" (also "name.pt-BR.vtt"). */
+function subtitleFiles(video: TFile): { lang: string; file: TFile }[] {
+	const base = video.basename.toLowerCase();
+	const found: { lang: string; file: TFile }[] = [];
+	for (const f of video.parent?.children ?? []) {
+		if (!(f instanceof TFile) || f.extension.toLowerCase() !== "vtt" || !f.basename.toLowerCase().startsWith(base)) continue;
+		const rest = f.basename.slice(video.basename.length);
+		const m = /^(?:\.([a-z]{2,3}(?:-[a-z]{2,4})?))?$/i.exec(rest);
+		if (m) found.push({ lang: m[1] ?? "und", file: f });
+	}
+	return found.sort((a, b) => a.file.name.localeCompare(b.file.name)).slice(0, 12);
+}
+
 /** Skipped items that are real files the author can fix (not half-typed or broken names). */
 export const leftOutFiles = (skipped: string[]) =>
-	[...new Set(skipped.filter((m) => /limit per file|cannot be published|cannot show/.test(m)))];
+	[...new Set(skipped.filter((m) => /limit per file|cannot be published|cannot show|not a valid subtitle|subtitles go with/.test(m)))];
 
 /** The list of formats, said once below the files; empty when none of them was rejected for its type. */
 export const formatsHint = (items: string[]) =>
@@ -325,6 +340,9 @@ export class ContentBuilder {
 		const included = new Set<string>();
 		const skipped: string[] = [];
 		const deps = new Set<string>();
+		const subtitles = new Set<string>();
+		/** .vtt files embedded by hand: fine when their video is in the note, which already takes them along. */
+		const embeddedSubs = new Set<TFile>();
 
 		const useAsset = async (dest: TFile): Promise<AssetRef | null> => {
 			const ref = await this.assetRef(dest);
@@ -368,6 +386,11 @@ export class ContentBuilder {
 			}
 			const ext = dest.extension.toLowerCase();
 
+			if (ext === "vtt") {
+				if (opts.assetsEnabled) embeddedSubs.add(dest);
+				return "";
+			}
+
 			if (this.isExcalidraw(dest)) {
 				if (!opts.assetsEnabled) return PLACEHOLDER;
 				const img = await this.excalidrawImage(dest);
@@ -388,7 +411,19 @@ export class ContentBuilder {
 				// "|" is removed too: the embed may sit inside a table cell.
 				const clean = (s: string) => s.replace(/[[\]\n|]/g, " ").trim();
 				// An embedded video or audio file plays inside the note (API 0.27.0); PDF stays a file to open.
-				const play = VIDEO_EXT.has(ext) ? "#play=video" : AUDIO_EXT.has(ext) ? "#play=audio" : "";
+				let play = VIDEO_EXT.has(ext) ? "#play=video" : AUDIO_EXT.has(ext) ? "#play=audio" : "";
+				if (VIDEO_EXT.has(ext)) {
+					for (const s of subtitleFiles(dest)) {
+						deps.add(s.file.path);
+						// A browser silently ignores a file without this header: better to say it.
+						if (!(await this.app.vault.read(s.file)).replace(/^\uFEFF/, "").startsWith("WEBVTT")) {
+							skipped.push(`${s.file.name}: not a valid subtitle file (its first line must be WEBVTT)`);
+							continue;
+						}
+						const track = await useAsset(s.file);
+						if (track) { play += `&sub=${s.lang}:${track.hash}`; subtitles.add(s.file.name); }
+					}
+				}
 				return ref.image
 					? `![${clean(label)}](linvau-asset:${ref.hash}${width ? `#w=${width}` : ""})`
 					: `[${clean(label) || clean(dest.name)}](linvau-asset:${ref.hash}${play})`;
@@ -484,6 +519,11 @@ export class ContentBuilder {
 		const lang = typeof langProp === "string" && /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,3}$/.test(langProp.trim()) ? langProp.trim() : undefined;
 		const hash = await sha256Hex(`${title}\n\u0000\n${markdown}\n\u0000\n${JSON.stringify(panel)}${style ? `\n\u0000\n${JSON.stringify(style)}` : ""}${lang ? `\n\u0000\nlang:${lang}` : ""}`);
 
+		// Known only now: a .vtt may be written above the video it belongs to.
+		for (const sub of embeddedSubs) {
+			if (!deps.has(sub.path)) skipped.push(`${sub.name}: subtitles go with a video of the same name (video.es.vtt with video.mp4). Embed the video, not this file`);
+		}
+
 		return {
 			title, markdown, hash,
 			bytes: new TextEncoder().encode(markdown).length,
@@ -494,6 +534,7 @@ export class ContentBuilder {
 			linkedNotes: [...linked],
 			skipped,
 			deps: [...deps],
+			subtitles: [...subtitles],
 			...(style ? { style } : {}),
 			...(lang ? { lang } : {}),
 			link: linkOptions(props),
