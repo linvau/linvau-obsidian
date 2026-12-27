@@ -3,6 +3,7 @@ import type LinvauPlugin from "./main";
 import { ApiError, isAuthLost } from "./api";
 import { errMsg, fmtMs } from "./util";
 import { MAX_ASSETS_PER_NOTE, MAX_NOTE_BYTES, type NoteRecord } from "./types";
+import { assetsOverLimit } from "./content";
 
 /** Obsidian's "Strict line breaks" option (Settings → Editor). Off by default: a single newline then shows as a line break. */
 function strictLineBreaks(app: unknown): boolean {
@@ -246,6 +247,9 @@ export class SyncEngine {
 				throw new ApiError(413, `This note has ${uniqueAssets} embedded files and the most LINVAU publishes per note is ${MAX_ASSETS_PER_NOTE}. Remove some embeds or split the note into two, then save again.`, "too_many_assets");
 			}
 
+			const tooHeavy = assetsOverLimit(payload.assets);
+			if (tooHeavy) throw new ApiError(413, `${tooHeavy} Readers still see the last published version.`, "assets_too_large");
+
 			// Attachments first: upload only the files the server does not have, then publish the
 			// version that refers to them. Readers never see a version with missing images.
 			let uploaded = 0;
@@ -327,6 +331,8 @@ export class SyncEngine {
 				await plugin.saveState();
 				return;
 			}
+			// A limit the author has to fix: say it on screen, once until the message changes.
+			if (status === 413 && rec.lastError !== msg) plugin.notify(`LINVAU: “${path.split("/").pop()!.replace(/\.md$/, "")}” was not updated. ${msg}`);
 			rec.state = "ERROR";
 			rec.lastError = msg;
 			if (plugin.handlePlanLimit(e)) { this.retries.delete(path); await plugin.saveState(); return; }

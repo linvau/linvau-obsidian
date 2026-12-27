@@ -1,5 +1,6 @@
 import { App, TFile, getFrontMatterInfo, loadMermaid, parseYaml } from "obsidian";
 import { maskPrivate } from "./privacy";
+import { MAX_VERSION_ASSET_BYTES } from "./types";
 
 /**
  * Builds what is published for a note. Everything here runs on the author's device:
@@ -149,6 +150,27 @@ function extractSubpath(body: string, subpath: string): string {
 		if (h && h[1].length <= level) { end = i; break; }
 	}
 	return lines.slice(start, end).join("\n");
+}
+
+const mb = (bytes: number) => `${(bytes / 1e6).toFixed(1)} MB`;
+
+/** Skipped items that are real files the author can fix (not half-typed or broken names). */
+export const leftOutFiles = (skipped: string[]) =>
+	[...new Set(skipped.filter((m) => /limit per file|cannot be published|cannot show/.test(m)))];
+
+/** The list of formats, said once below the files; empty when none of them was rejected for its type. */
+export const formatsHint = (items: string[]) =>
+	items.some((m) => m.endsWith("this file type cannot be published"))
+		? "Supported formats: images (PNG, JPG, GIF, WebP, AVIF, SVG), PDF, video (MP4, WebM, MOV) and audio (MP3, WAV, M4A, OGG)."
+		: "";
+
+/** The message for attachments that add up to more than a version can hold, or null if they fit. */
+export function assetsOverLimit(assets: AssetRef[]): string | null {
+	const unique = [...new Map(assets.map((a) => [a.hash, a])).values()];
+	const total = unique.reduce((sum, a) => sum + a.bytes, 0);
+	if (total <= MAX_VERSION_ASSET_BYTES) return null;
+	const largest = unique.sort((a, b) => b.bytes - a.bytes).slice(0, 3).map((a) => `${a.path.split("/").pop()} (${mb(a.bytes)})`);
+	return `Attachments add up to ${mb(total)} (limit ${MAX_VERSION_ASSET_BYTES / 1e6} MB). Nothing was published. Remove or compress: ${largest.join(", ")}.`;
 }
 
 export class ContentBuilder {
@@ -307,7 +329,8 @@ export class ContentBuilder {
 		const useAsset = async (dest: TFile): Promise<AssetRef | null> => {
 			const ref = await this.assetRef(dest);
 			if (!ref) {
-				skipped.push(`${dest.name}: larger than ${MAX_ASSET_BYTES / 1e6} MB`);
+				const size = dest.stat.size > MAX_ASSET_BYTES ? `${(dest.stat.size / 1e6).toFixed(1)} MB, ` : "";
+				skipped.push(`${dest.name}: ${size}over the ${MAX_ASSET_BYTES / 1e6} MB limit per file`);
 				return null;
 			}
 			assets.set(ref.hash, ref);
@@ -392,7 +415,7 @@ export class ContentBuilder {
 
 			skipped.push(RAW_EXT.has(ext)
 				? `${dest.name}: browsers cannot show this photo format (${ext.toUpperCase()}). Export it as JPG or PNG to publish it`
-				: `${dest.name}: this file type cannot be published yet`);
+				: `${dest.name}: this file type cannot be published`);
 			return PLACEHOLDER;
 		};
 

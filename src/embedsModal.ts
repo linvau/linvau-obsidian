@@ -1,6 +1,6 @@
 import { App, Modal, Setting, TFile } from "obsidian";
 import type LinvauPlugin from "./main";
-import type { Payload } from "./content";
+import { formatsHint, type Payload } from "./content";
 
 export interface EmbedChoice { assetsEnabled: boolean; approvedEmbeds: string[]; approvedLinks: string[] }
 
@@ -118,6 +118,8 @@ export class EmbedsModal extends Modal {
 			new Setting(contentEl).setName("Not published").setHeading();
 			const ul = contentEl.createEl("ul", { cls: "setting-item-description" });
 			scan.skipped.forEach((m) => ul.createEl("li", { text: m }));
+			const hint = formatsHint(scan.skipped);
+			if (hint) contentEl.createEl("p", { text: hint, cls: "setting-item-description" });
 		}
 
 		new Setting(contentEl)

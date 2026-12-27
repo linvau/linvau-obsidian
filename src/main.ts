@@ -10,7 +10,7 @@ import {
 	DEFAULT_API_BASE, DEFAULT_SETTINGS, LEGACY_API_BASES, LatencySample, MAX_NOTE_BYTES, MAX_LATENCY_SAMPLES, NoteRecord, PluginData,
 } from "./types";
 import { ago, errMsg, fmtMs, percentile } from "./util";
-import { ContentBuilder, type BuildOptions, type Payload } from "./content";
+import { ContentBuilder, assetsOverLimit, formatsHint, leftOutFiles, type BuildOptions, type Payload } from "./content";
 import { EmbedsModal } from "./embedsModal";
 import { AskModal } from "./ask";
 import { LEGACY_TOKEN_KEY, Session } from "./session";
@@ -56,6 +56,7 @@ export default class LinvauPlugin extends Plugin {
 	private registryRun: Promise<void> | null = null;
 	/** Last answer of the account's note list (all devices and vaults). Null until the first successful read. */
 	accountNotes: RemoteNote[] | null = null;
+	private settingTab: LinvauSettingTab | null = null;
 	accountCheckedAt: number | null = null;
 	private lastRegistrySummary = "";
 	private lastConflictNotice = new Map<string, number>();
@@ -94,7 +95,8 @@ export default class LinvauPlugin extends Plugin {
 		this.builder = new ContentBuilder(this.app);
 		this.checkLinks(); // starting point for the addresses of linked notes
 
-		this.addSettingTab(new LinvauSettingTab(this.app, this));
+		this.settingTab = new LinvauSettingTab(this.app, this);
+		this.addSettingTab(this.settingTab);
 		this.registerView(LOG_VIEW_TYPE, (leaf: WorkspaceLeaf) => new LinvauLogView(leaf, this));
 		this.addRibbonIcon("radio", "LINVAU sync panel", () => void this.openLogView());
 
@@ -346,6 +348,7 @@ export default class LinvauPlugin extends Plugin {
 		this.accountNotes = null;
 		this.plan = null;
 		await this.saveState();
+		this.refreshPanels();
 		new Notice(`LINVAU: your account was deleted${notes ? ` (${notes} published note${notes === 1 ? "" : "s"} removed)` : ""}. Your notes in Obsidian were not changed.`, 10000);
 	}
 
@@ -361,7 +364,14 @@ export default class LinvauPlugin extends Plugin {
 		this.session.clear("disconnected by the author");
 		this.accountNotes = null;
 		this.plan = null;
+		this.refreshPanels();
 		new Notice("LINVAU: this device is disconnected.");
+	}
+
+	/** Redraws what is on screen after the account changes, so no old data stays visible. */
+	private refreshPanels() {
+		if (this.settingTab?.containerEl.isShown()) this.settingTab.display();
+		this.refreshUi();
 	}
 
 	/** Called by the sync engine when the server says this device has no valid session. */
@@ -728,6 +738,8 @@ export default class LinvauPlugin extends Plugin {
 		const now = Date.now();
 		rec.serverVersion = Number(e.body.serverVersion) || rec.serverVersion;
 		rec.serverHash = (e.body.serverHash as string | null | undefined) ?? rec.serverHash ?? null;
+		// Phones have no status bar: say once that the note is waiting.
+		if (!rec.conflictSince && Platform.isMobile) new Notice("LINVAU: waiting for your vault to sync the latest version from another device.", 8_000);
 		rec.conflictSince ??= now;
 		if (now - rec.conflictSince < CONFLICT_WAIT_MS) {
 			if (rec.state !== "CONFLICT") rec.state = "ACTIVE";
@@ -932,7 +944,23 @@ export default class LinvauPlugin extends Plugin {
 			payload.skipped.forEach((m) => this.logger.warn(`not published — ${m}`));
 		}
 		this.lastSkipped.set(rec.path, sig);
+		this.warnLeftOut(file, rec, payload.skipped);
 		return payload;
+	}
+
+	/** A file that exists but cannot go with the note: tell the author once, until the list changes. */
+	private warnLeftOut(file: TFile, rec: NoteRecord, skipped: string[]) {
+		const files = leftOutFiles(skipped);
+		const sig = files.join(" | ");
+		if (sig !== (rec.leftOut ?? []).join(" | ")) {
+			rec.leftOut = files;
+			void this.saveState();
+			this.refreshUi();
+		}
+		if (sig === (rec.skippedSig ?? "")) return;
+		rec.skippedSig = sig;
+		if (files.length) new Notice(`LINVAU: not published from “${file.basename}”. ${files.join(". ")}. ${formatsHint(files) ? `${formatsHint(files)} ` : ""}The rest of the note is up to date.`, 12_000);
+		void this.saveState();
 	}
 
 	/** Startup reconciliation: catch changes made while the plugin was not running (other devices, git, external editors). */
@@ -1212,6 +1240,12 @@ export default class LinvauPlugin extends Plugin {
 				new Notice(`LINVAU: ${msg}`, 12_000);
 				return;
 			}
+			const tooHeavy = assetsOverLimit(preview.assets);
+			if (tooHeavy) {
+				this.logger.warn(`not published, attachments too large: ${file.path}`);
+				new Notice(`LINVAU: ${tooHeavy}`, 15_000);
+				return;
+			}
 			const created = await this.api.createNote(file.path, file.basename);
 			const rec: NoteRecord = {
 				noteId: created.noteId, shareId: created.shareId, url: created.url, path: file.path,
@@ -1219,6 +1253,9 @@ export default class LinvauPlugin extends Plugin {
 				assetsEnabled: choice.assetsEnabled, approvedEmbeds: choice.approvedEmbeds, approvedLinks: choice.approvedLinks,
 				// Embeds the author just saw in the dialog and left unchecked need no second notice.
 				pendingEmbeds: preview.pendingEmbeds,
+				// The dialog already listed what stays out.
+				skippedSig: leftOutFiles(preview.skipped).join(" | "),
+				leftOut: leftOutFiles(preview.skipped),
 			};
 			this.data.notes[file.path] = rec;
 			await this.saveState();
@@ -1240,6 +1277,16 @@ export default class LinvauPlugin extends Plugin {
 		new EmbedsModal(this.app, this, file,
 			{ assetsEnabled: rec.assetsEnabled !== false, approvedEmbeds: rec.approvedEmbeds ?? [], approvedLinks: rec.approvedLinks ?? [] }, "manage",
 			(choice) => {
+				// Turning a link off does not take its address back from anyone who already has it.
+				const turnedOff = (rec.approvedLinks ?? []).filter((p) => {
+					const target = this.data.notes[p];
+					return !choice.approvedLinks.includes(p) && !!target && target.state !== "SUSPENDED";
+				});
+				if (turnedOff.length) {
+					const names = turnedOff.map((p) => `“${p.split("/").pop()!.replace(/\.md$/, "")}”`).join(", ");
+					const one = turnedOff.length === 1;
+					new Notice(`LINVAU: readers of this note no longer get a link to ${names}. ${one ? "That note is" : "Those notes are"} still published: anyone who already has the address can open ${one ? "it" : "them"}. To cut access, pause ${one ? "it" : "them"} or replace the link.`, 15_000);
+				}
 				rec.assetsEnabled = choice.assetsEnabled;
 				rec.approvedEmbeds = choice.approvedEmbeds;
 				rec.approvedLinks = choice.approvedLinks;

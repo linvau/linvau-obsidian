@@ -169,3 +169,10 @@
 .linvau-themes .linvau-theme-line.is-link { width: 45%; opacity: 1; }
 .linvau-themes .linvau-theme-name { font-weight: 600; margin-top: var(--size-4-1); }
 .linvau-themes .linvau-theme-about { color: var(--text-muted); font-size: var(--font-ui-smaller); }
+
+/* Notices the author can act on: a red dot, ordinary text. */
+.linvau-log .linvau-notice { position: relative; margin-top: var(--size-4-2); padding-left: var(--size-4-4); font-size: var(--font-ui-smaller); overflow-wrap: anywhere; }
+.linvau-log .linvau-notice::before, .linvau-log .linvau-dot { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--color-red); }
+.linvau-log .linvau-notice::before { position: absolute; left: 0; top: 0.45em; }
+.linvau-log .linvau-dot { display: inline-block; margin-left: var(--size-4-1); }
+.linvau-log .linvau-formats { margin-top: var(--size-4-2); }

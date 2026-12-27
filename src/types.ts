@@ -10,6 +10,10 @@ export interface NoteRecord {
 	hash: string | null;
 	lastSyncAt: number | null;
 	lastError?: string;
+	/** Files left out of the last version that the author was already told about. */
+	skippedSig?: string;
+	/** Files left out of the last version, shown in the panel until they are fixed. */
+	leftOut?: string[];
 	/** Publish images and attachments embedded in the note. Default: true. */
 	assetsEnabled?: boolean;
 	/** Vault paths of embedded notes the author approved for this link. */
@@ -102,3 +106,5 @@ export const MAX_NOTE_BYTES = 400 * 1024;
 /** Embedded files (images, attachments, drawings) one note can carry. The server applies the same limit. */
 /** Highest limit of any plan (Pro). Free is 60: the server checks before anything is uploaded and says which limit applies. */
 export const MAX_ASSETS_PER_NOTE = 150;
+/** All attachments of one version together (the server enforces the same limit). */
+export const MAX_VERSION_ASSET_BYTES = 50_000_000;

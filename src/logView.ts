@@ -1,3 +1,4 @@
+import { formatsHint } from "./content";
 import { ItemView, TFile, WorkspaceLeaf, setIcon, setTooltip } from "obsidian";
 import type LinvauPlugin from "./main";
 import { LOGO_FOR_DARK, LOGO_FOR_LIGHT } from "./brandLogo";
@@ -182,7 +183,18 @@ export class LinvauLogView extends ItemView {
 				text: rec.pendingVersion ? `Changes saved but not published. Readers see v${rec.version}.` : "Review mode: your saves wait for your approval before readers see them.",
 			});
 		}
-		if (rec.lastError) card.createDiv({ cls: "linvau-error", text: rec.lastError });
+		// Limits the author can fix are a calm notice with a red dot; anything else stays an error.
+		if (rec.lastError) {
+			const limit = /\blimit\b|the most LINVAU/.test(rec.lastError);
+			card.createDiv({ cls: limit ? "linvau-notice" : "linvau-error", text: rec.lastError });
+		}
+		if (rec.leftOut?.length) {
+			const box = card.createDiv({ cls: "linvau-notice" });
+			box.createDiv({ text: "Not published with this note:" });
+			for (const item of rec.leftOut) box.createDiv({ cls: "linvau-muted", text: item });
+			const hint = formatsHint(rec.leftOut);
+			if (hint) box.createDiv({ cls: "linvau-muted linvau-formats", text: hint });
+		}
 
 		const group = (label: string) => {
 			const g = card.createDiv({ cls: "linvau-group" });
@@ -293,6 +305,7 @@ export class LinvauLogView extends ItemView {
 				void this.app.workspace.openLinkText(n.path, "", false);
 			});
 			row.createSpan({ cls: "linvau-muted", text: ` v${n.version} · ${ago(n.lastSyncAt)}${n.protected ? " · password" : ""}${n.mode === "REVIEW" ? ` · review${n.pendingVersion ? ` (v${n.pendingVersion} pending)` : ""}` : ""}` });
+			if (n.leftOut?.length) row.createSpan({ cls: "linvau-dot", attr: { "aria-label": `Not published: ${n.leftOut.join(". ")}` } });
 			if (n.lastError) row.createDiv({ cls: "linvau-error", text: n.lastError });
 			if (n.state === "ORPHAN" && !this.app.vault.getAbstractFileByPath(n.path)) {
 				const box = row.createDiv({ cls: "linvau-orphan" });
