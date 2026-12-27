@@ -2,7 +2,7 @@ import { formatsHint } from "./content";
 import { ItemView, TFile, WorkspaceLeaf, setIcon, setTooltip } from "obsidian";
 import type LinvauPlugin from "./main";
 import { LOGO_FOR_DARK, LOGO_FOR_LIGHT } from "./brandLogo";
-import type { NoteRecord } from "./types";
+import { scheduleState, type NoteRecord } from "./types";
 import { ago, fmtMs, percentile } from "./util";
 
 export const LOG_VIEW_TYPE = "linvau-log";
@@ -171,12 +171,18 @@ export class LinvauLogView extends ItemView {
 		const review = rec.mode === "REVIEW";
 		card.createDiv({ cls: "linvau-card-title", text: file.path });
 		const meta = card.createDiv({ cls: "linvau-card-meta" });
-		this.badge(meta, state === "ACTIVE" ? "LIVE" : state, state === "ACTIVE" ? "radio" : state === "SUSPENDED" ? "pause" : undefined);
+		const due = state === "ACTIVE" ? scheduleState(rec) : null;
+		this.badge(meta, due ?? (state === "ACTIVE" ? "LIVE" : state), due ? "calendar-clock" : state === "ACTIVE" ? "radio" : state === "SUSPENDED" ? "pause" : undefined);
 		if (review) this.badge(meta, "REVIEW", "eye");
 		meta.createSpan({ cls: "linvau-muted", text: `v${rec.version} · ${ago(rec.lastSyncAt)}${rec.protected ? " · password" : ""}` });
 		if (rec.state !== "ORPHAN") {
 			this.button(meta, { label: "Visit", icon: "external-link", tip: "Opens the public link in your browser, as a reader sees it.", cls: "linvau-open linvau-small", onClick: () => plugin.openLink(rec) });
 		}
+		const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+		const ahead = (iso: string | null | undefined): iso is string => !!iso && Date.parse(iso) > Date.now();
+		if (ahead(rec.publishAt)) card.createDiv({ cls: "linvau-muted", text: `Opens ${when(rec.publishAt)}` });
+		if (ahead(rec.unpublishAt)) card.createDiv({ cls: "linvau-muted", text: `Closes ${when(rec.unpublishAt)}` });
+		if (due === "CLOSED") card.createDiv({ cls: "linvau-muted", text: "The closing date has passed. Readers cannot open this link." });
 		if (review) {
 			card.createDiv({
 				cls: "linvau-review-note",
@@ -237,6 +243,7 @@ export class LinvauLogView extends ItemView {
 			const n = rec.pendingEmbeds?.length ?? 0;
 			this.button(pub, { label: n ? `Embedded content and links… (${n})` : "Embedded content and links…", icon: "layers", tip: "Choose which linked notes readers can open, and which embedded notes, files or web pages are shown in the reader's side panel.", onClick: () => { plugin.openEmbeds(file); } });
 			this.button(pub, { label: rec.protected ? "Change password…" : "Protect with a password…", icon: "lock", tip: "Readers need a password to open the note. Only people who have it can read it.", onClick: () => { plugin.openPassword(file); } });
+			this.button(pub, { label: "Schedule…", icon: "calendar-clock", tip: "Choose when the link opens and when it closes (Pro).", onClick: () => { plugin.openSchedule(file); } });
 			if (rec.protected) this.button(pub, { label: "Remove password…", icon: "unlock", tip: "Anyone with the link can read the note again.", onClick: () => { plugin.confirmRemovePassword(file); } });
 		}
 
@@ -298,7 +305,8 @@ export class LinvauLogView extends ItemView {
 		for (const n of notes.sort((a, b) => (b.lastSyncAt ?? 0) - (a.lastSyncAt ?? 0))) {
 			const row = list.createDiv({ cls: "linvau-note-row" });
 			const state = this.stateOf(n);
-			this.badge(row, state === "ACTIVE" ? "LIVE" : state, state === "ACTIVE" ? "radio" : undefined);
+			const due = state === "ACTIVE" ? scheduleState(n) : null;
+			this.badge(row, due ?? (state === "ACTIVE" ? "LIVE" : state), due ? "calendar-clock" : state === "ACTIVE" ? "radio" : undefined);
 			const link = row.createEl("a", { text: n.path, href: "#" });
 			link.addEventListener("click", (ev) => {
 				ev.preventDefault();

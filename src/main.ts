@@ -20,6 +20,7 @@ import { ReviewModal } from "./reviewModal";
 import { HistoryModal } from "./historyModal";
 import { ThemeModal } from "./themeModal";
 import { QrModal } from "./qrModal";
+import { ScheduleModal } from "./scheduleModal";
 import { UpgradeModal, openExternal } from "./plan";
 
 /** How long a removed file may stay away before its link is paused (sync tools replace files as delete + create). */
@@ -434,6 +435,8 @@ export default class LinvauPlugin extends Plugin {
 			if (r.mode) rec.mode = r.mode;
 			if (typeof r.audioEnabled === "boolean") rec.audioEnabled = r.audioEnabled;
 			if (r.theme !== undefined) rec.theme = r.theme;
+			if (r.publishAt !== undefined) rec.publishAt = r.publishAt;
+			if (r.unpublishAt !== undefined) rec.unpublishAt = r.unpublishAt;
 			if (r.pendingVersion !== undefined) rec.pendingVersion = r.pendingVersion;
 			// A revision published from another device with the content this device already has.
 			if (r.hash && r.hash === rec.hash && r.version > rec.version) rec.version = r.version;
@@ -1066,6 +1069,8 @@ export default class LinvauPlugin extends Plugin {
 			checkCallback: when((r) => r.state !== "ORPHAN", (f) => void this.openHistory(f)) });
 		this.addCommand({ id: "discard-pending", name: "Discard pending changes of current note", icon: "undo-2",
 			checkCallback: when((r) => r.mode === "REVIEW" && !!r.pendingVersion, (f) => this.confirmDiscard(f)) });
+		this.addCommand({ id: "schedule-current", name: "Schedule current note…", icon: "calendar-clock",
+			checkCallback: withActive((f) => this.openSchedule(f), true) });
 		this.addCommand({ id: "set-password", name: "Set or change password of current note…", icon: "lock",
 			checkCallback: withActive((f) => this.openPassword(f), true) });
 		this.addCommand({ id: "remove-password", name: "Remove password of current note", icon: "unlock",
@@ -1179,6 +1184,7 @@ export default class LinvauPlugin extends Plugin {
 		if (rec.state !== "CONFLICT") {
 			add("access", rec.protected ? "change password…" : "protect with a password…", "lock", () => this.openPassword(file));
 			if (rec.protected) add("access", "remove password…", "unlock", () => this.confirmRemovePassword(file));
+			add("access", "schedule…", "calendar-clock", () => this.openSchedule(file));
 		}
 		add("link", "regenerate link…", "rotate-ccw", () => this.confirmRegenerate(file));
 		add("link", "unpublish…", "x-circle", () => this.confirmUnpublish(file), true);
@@ -1530,6 +1536,32 @@ export default class LinvauPlugin extends Plugin {
 			new Notice(`LINVAU: ${errMsg(e)}`);
 		}
 		this.refreshUi();
+	}
+
+	openSchedule(file: TFile) {
+		const rec = this.data.notes[file.path];
+		if (!rec) return;
+		// Free accounts can still remove dates set while they were on Pro.
+		if (this.plan?.plan === "free" && this.plan.enforced && !rec.publishAt && !rec.unpublishAt) {
+			new Notice("LINVAU: scheduling is a Pro feature.");
+			void this.openUpgrade();
+			return;
+		}
+		new ScheduleModal(this.app, file.basename, { publishAt: rec.publishAt ?? null, unpublishAt: rec.unpublishAt ?? null }, async (publishAt, unpublishAt) => {
+			try {
+				const s = await this.api.setSchedule(rec.noteId, publishAt, unpublishAt);
+				rec.publishAt = s.publishAt;
+				rec.unpublishAt = s.unpublishAt;
+				await this.saveState();
+				this.logger.info(`schedule: opens ${s.publishAt ?? "now"}, closes ${s.unpublishAt ?? "never"}: ${file.path}`);
+				new Notice(s.publishAt || s.unpublishAt ? "LINVAU: schedule saved." : "LINVAU: dates removed. The link is not scheduled.");
+				this.refreshUi();
+				return null;
+			} catch (e) {
+				if (e instanceof ApiError && e.status === 404 && e.code === undefined) return "The server does not support scheduling yet (needs API 0.30.0).";
+				return errMsg(e);
+			}
+		}).open();
 	}
 
 	openPassword(file: TFile) {

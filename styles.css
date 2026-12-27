@@ -176,3 +176,5 @@
 .linvau-log .linvau-notice::before { position: absolute; left: 0; top: 0.45em; }
 .linvau-log .linvau-dot { display: inline-block; margin-left: var(--size-4-1); }
 .linvau-log .linvau-formats { margin-top: var(--size-4-2); }
+.linvau-log .linvau-badge.state-scheduled { background: rgba(var(--color-orange-rgb), 0.18); color: var(--color-orange); }
+.linvau-log .linvau-badge.state-closed { background: var(--background-modifier-border); color: var(--text-muted); }

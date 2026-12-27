@@ -44,6 +44,16 @@ export interface NoteRecord {
 	audioEnabled?: boolean;
 	/** Reader theme chosen for this note (API 0.25.0, Pro); null/absent = the note's own style. */
 	theme?: string | null;
+	/** Opening and closing dates of the link (ISO, API 0.30.0); null/absent = not scheduled. */
+	publishAt?: string | null;
+	unpublishAt?: string | null;
+}
+
+/** Where a link stands against its dates, as the server computes it. */
+export function scheduleState(rec: NoteRecord, now = Date.now()): "SCHEDULED" | "CLOSED" | null {
+	if (rec.unpublishAt && Date.parse(rec.unpublishAt) <= now) return "CLOSED";
+	if (rec.publishAt && Date.parse(rec.publishAt) > now) return "SCHEDULED";
+	return null;
 }
 
 export interface LinvauSettings {
