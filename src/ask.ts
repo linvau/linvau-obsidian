@@ -1,4 +1,5 @@
 import { App, Modal, Notice, Setting, TFile, setIcon } from "obsidian";
+import { forAi } from "./privacy";
 import { ApiError, type AskGoal, type AskResult, type AskStatus } from "./api";
 import type LinvauPlugin from "./main";
 import { MAX_ASSET_BYTES } from "./content";
@@ -79,7 +80,13 @@ const GOALS: { id: AskGoal; chip: string; label: string }[] = [
 	{ id: "students", chip: "Students", label: "students" },
 ];
 
-const CONSENT = "The text of this note is sent to LINVAU and processed by Cloudflare Workers AI to produce the answer. LINVAU does not store the text or the answer and does not use them to train models.";
+const CONSENT = "Properties, comments and the names of linked notes and files are removed first. The remaining text is sent to LINVAU and processed by Cloudflare Workers AI to produce the answer. LINVAU does not store the text or the answer and does not use them to train models.";
+
+/** The title readers see: the `title` property, or the file name. */
+function publicTitle(app: App, file: TFile): string {
+	const title = app.metadataCache.getFileCache(file)?.frontmatter?.title as unknown;
+	return typeof title === "string" && title.trim() ? title.trim() : file.basename;
+}
 
 /** "Review before publishing": automatic checks, an AI review and free questions about one note. Pro includes a monthly allowance. */
 export class AskModal extends Modal {
@@ -164,7 +171,7 @@ export class AskModal extends Modal {
 		out.empty(); out.createEl("p", { cls: "setting-item-description", text: "Analysing…" });
 		consentNote.addClass("linvau-hidden");
 		try {
-			const r = await this.plugin.api.ask({ title: this.file.basename, markdown: this.md, mode, question, lang: this.plugin.deviceInfo().lang, goal: this.goal });
+			const r = await this.plugin.api.ask({ title: publicTitle(this.app, this.file), markdown: forAi(this.md, this.file.basename), mode, question, lang: this.plugin.deviceInfo().lang, goal: this.goal });
 			this.render(out, r);
 			if (this.status?.available) {
 				this.status = { ...this.status, plan: r.usage.plan, limit: r.usage.limit, remaining: r.usage.remaining, trial: r.usage.trial };

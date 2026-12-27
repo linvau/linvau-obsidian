@@ -1,4 +1,5 @@
 import { App, TFile, getFrontMatterInfo, loadMermaid, parseYaml } from "obsidian";
+import { maskPrivate } from "./privacy";
 
 /**
  * Builds what is published for a note. Everything here runs on the author's device:
@@ -317,7 +318,7 @@ export class ContentBuilder {
 		const linked = new Set<string>();
 		// [[Note]] / [[Note|alias]] become real links only when the target is published AND the author turned
 		// that link on: a note's address is private, so it is never handed to readers without being asked.
-		// Anything else is left as written; the reader shows its visible text only.
+		// Anything else is masked at the end of build(): only the visible text the author wrote (an alias) is sent.
 		const noteLinks = (text: string, source: TFile): Promise<string> =>
 			replaceAsync(text, /(!?)\[\[([^\[\]\n]+?)\]\]/g, async (m) => {
 				if (m[1]) return m[0];
@@ -437,7 +438,8 @@ export class ContentBuilder {
 				return text;
 			}), (ref) => { if (opts.assetsEnabled) { assets.set(ref.hash, ref); } }, skipped, depth);
 
-		const markdown = await transform(body, file, 0);
+		// Last step: names of notes that readers cannot open never leave the vault.
+		const markdown = maskPrivate(await transform(body, file, 0), file.basename);
 		const panel = await this.buildPanel(props, file, opts, useAsset, skipped);
 		let style = opts.stylesEnabled === false ? undefined : await this.buildStyle(props, markdown, file, opts, useAsset, skipped);
 		// Property linvau-ancho (or linvau-width): "amplio" / "wide" asks for a wider reading column.

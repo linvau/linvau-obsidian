@@ -88,7 +88,7 @@ export class EmbedsModal extends Modal {
 			new Setting(contentEl).setName("Links to other notes").setHeading();
 			contentEl.createEl("p", {
 				cls: "setting-item-description",
-				text: "Turning a link on gives everyone who reads this note the address of the other one. Its password and pause still apply. Links left off, and links to notes that are not published, show as plain text.",
+				text: "Turning a link on gives everyone who reads this note the address of the other one. Its password and pause still apply. Links left off, and links to notes that are not published, show only your alias, or […] if there is none.",
 			});
 			for (const path of links) {
 				new Setting(contentEl)
