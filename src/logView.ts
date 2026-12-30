@@ -255,6 +255,11 @@ export class LinvauLogView extends ItemView {
 		const { plugin } = this;
 		const ask = plugin.askStatus?.available ? plugin.askStatus : null;
 		const audio = plugin.audioStatus?.available ? plugin.audioStatus : null;
+		const credits = plugin.credits;
+		if (credits.enabled && plugin.session.connected) {
+			this.section(root, "coins", "Credits");
+			credits.renderBalance(root.createDiv({ cls: "linvau-card" }));
+		}
 		if (!ask && !audio) return;
 		this.section(root, "sparkles", "Artificial intelligence");
 		const card = root.createDiv({ cls: "linvau-card" });
@@ -265,11 +270,13 @@ export class LinvauLogView extends ItemView {
 			const text = row.createDiv({ cls: "linvau-ai-text" });
 			text.createDiv({ cls: "linvau-ai-title", text: "Review before publishing" });
 			text.createDiv({ cls: "linvau-muted", text: "An assistant reads the note and flags sensitive data or unclear passages." });
-			const b = this.button(row, { label: "Review with AI…", icon: "sparkles", tip: "Analyses this note before you publish it. Its text is sent to Cloudflare Workers AI to answer and is not stored.", onClick: () => { if (file) void plugin.openAsk(file); } });
+			const b = this.button(row, { label: credits.enabled ? "Review with AI… · 1 credit" : "Review with AI…", icon: "sparkles", tip: "Analyses this note before you publish it. Its text is sent to Cloudflare Workers AI to answer and is not stored.", onClick: () => { if (file) void plugin.openAsk(file); } });
 			b.disabled = !isMd;
 		}
 
-		if (audio) {
+		if (audio && credits.enabled) {
+			credits.renderAudio(card, file);
+		} else if (audio) {
 			const rec = file ? plugin.data.notes[file.path] : undefined;
 			const usable = !!rec && rec.state !== "ORPHAN" && rec.state !== "CONFLICT";
 			const row = card.createDiv({ cls: "linvau-ai-row" });

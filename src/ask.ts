@@ -155,6 +155,11 @@ export class AskModal extends Modal {
 	private renderCounter() {
 		const s = this.status;
 		if (!s?.available) { this.counter.setText(""); return; }
+		const wallet = this.plugin.credits.data;
+		if (wallet?.enabled) {
+			this.counter.setText(`${wallet.balance} ${wallet.balance === 1 ? "credit" : "credits"} available. Each review or question uses 1 credit.`);
+			return;
+		}
 		this.counter.setText(s.plan === "pro"
 			? `${s.remaining} of ${s.limit} questions left this month.`
 			: `Free trial: ${s.trial.remaining} of ${s.trial.limit} questions left. Pro includes ${s.limit} every month.`);
@@ -176,6 +181,7 @@ export class AskModal extends Modal {
 			if (this.status?.available) {
 				this.status = { ...this.status, plan: r.usage.plan, limit: r.usage.limit, remaining: r.usage.remaining, trial: r.usage.trial };
 				this.plugin.askStatus = this.status;
+				if (this.plugin.credits.enabled) await this.plugin.credits.refresh();
 				this.renderCounter();
 			}
 		} catch (e) {

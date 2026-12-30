@@ -1,6 +1,7 @@
 import { DeleteAccountModal } from "./deleteModal";
 import { Menu, Notice, Platform, Plugin, TAbstractFile, TFile, WorkspaceLeaf, getLanguage } from "obsidian";
 import { ApiError, LinvauApi, isAuthLost, type AskStatus, type AudioStatus, type Billing, type RemoteNote } from "./api";
+import { CreditsController } from "./credits";
 import { ChoiceModal } from "./choiceModal";
 import { Logger } from "./logger";
 import { LinvauLogView, LOG_VIEW_TYPE } from "./logView";
@@ -46,6 +47,8 @@ export default class LinvauPlugin extends Plugin {
 	askStatus: AskStatus | null = null;
 	/** Whether "Listen" (text to audio) is available, and how many conversions the account has left (API 0.19.0). Null until asked, or when disconnected. */
 	audioStatus: AudioStatus | null = null;
+	/** Credit wallet and manual audio (API 0.35.0). */
+	readonly credits = new CreditsController(this);
 	private lastPlanNotice = 0;
 	private proWatchUntil = 0;
 	private proWatchTimer: number | null = null;
@@ -256,6 +259,12 @@ export default class LinvauPlugin extends Plugin {
 		}
 	}
 
+	/** Keeps the property linvau-audio, when the author wrote it, in step with a choice made in the panel. */
+	async keepAudioProperty(file: TFile, on: boolean) {
+		if (this.app.metadataCache.getFileCache(file)?.frontmatter?.["linvau-audio"] === undefined) return;
+		await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => { fm["linvau-audio"] = on; });
+	}
+
 	/** Asks the server whether the AI review is available. An old server (404) or any error just hides the feature. */
 	async refreshAsk(): Promise<void> {
 		if (!this.session.connected) { this.askStatus = null; return; }
@@ -265,6 +274,7 @@ export default class LinvauPlugin extends Plugin {
 
 	/** Asks the server whether "Listen" is available. An old server (404) or any error just hides it. */
 	async refreshAudio(): Promise<void> {
+		void this.credits.refresh();
 		if (!this.session.connected) { this.audioStatus = null; return; }
 		try { this.audioStatus = await this.api.audioStatus(); }
 		catch (e) { this.audioStatus = null; this.logger.warn(`Listen status: ${errMsg(e)}`); }
@@ -348,6 +358,7 @@ export default class LinvauPlugin extends Plugin {
 		this.data.notes = {};
 		this.accountNotes = null;
 		this.plan = null;
+		this.credits.reset();
 		await this.saveState();
 		this.refreshPanels();
 		new Notice(`LINVAU: your account was deleted${notes ? ` (${notes} published note${notes === 1 ? "" : "s"} removed)` : ""}. Your notes in Obsidian were not changed.`, 10000);
@@ -365,6 +376,7 @@ export default class LinvauPlugin extends Plugin {
 		this.session.clear("disconnected by the author");
 		this.accountNotes = null;
 		this.plan = null;
+		this.credits.reset();
 		this.refreshPanels();
 		new Notice("LINVAU: this device is disconnected.");
 	}

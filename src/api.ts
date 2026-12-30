@@ -64,6 +64,14 @@ export interface ThemeCatalog { themes: ThemeInfo[]; pro: boolean }
 export type AudioStatus =
 	| { available: false; reason?: string }
 	| { available: true; limit: number; used: number; remaining: number; maxChars: number };
+/** API 0.35.0: one wallet for AI and audio. { enabled: false } while the server has credits switched off. */
+export interface Credits {
+	enabled: boolean; plan: "pro" | "free"; balance: number;
+	included: { limit: number; remaining: number; renewsAt: string | null };
+	purchased: { remaining: number; expiresAt: string | null };
+	canBuy: boolean; packs: { credits: number; usd: number }[];
+}
+export interface AudioEstimate { state: "none" | "ready" | "stale"; chars: number; credits: number; balance: number; balanceAfter: number; enough: boolean }
 export interface Device { id: string; name: string; platform: string; createdAt: string; lastSeenAt: string; current: boolean }
 
 /** Supplies a valid access token (renewing it if needed) and can force a renewal. */
@@ -163,6 +171,21 @@ export class LinvauApi {
 	// ── listen (API 0.19.0)
 	audioStatus() { return this.authed<AudioStatus>("GET", "/v1/audio/status"); }
 	setAudio(id: string, enabled: boolean) { return this.authed<{ enabled: boolean }>("PUT", `/v1/notes/${id}/audio`, { body: { enabled } }); }
+
+	// ── credits and manual audio (API 0.35.0)
+	credits() { return this.authed<Credits>("GET", "/v1/credits"); }
+	buyCredits(pack: number, lang: string) { return this.authed<{ url: string }>("POST", "/v1/credits/checkout", { body: { pack, lang } }); }
+	audioEstimate(id: string) { return this.authed<AudioEstimate>("GET", `/v1/notes/${id}/audio`); }
+	audioGenerate(id: string) { return this.authed<{ ok: boolean; credits: number; balance: number }>("POST", `/v1/notes/${id}/audio`); }
+	/** The MP3 of a note, for the author to listen in the panel. It never spends credits. */
+	async audioFile(id: string): Promise<ArrayBuffer> {
+		if (!this.tokens) throw new ApiError(401, "Not connected.", "not_connected");
+		const get = async (token: string) => requestUrl({ url: `${this.base()}/v1/notes/${id}/audio/file`, headers: { Authorization: `Bearer ${token}` }, throw: false });
+		let res = await get(await this.tokens.accessToken());
+		if (res.status === 401) res = await get(await this.tokens.forceRenew());
+		if (res.status >= 400) throw new ApiError(res.status, `HTTP ${res.status}`);
+		return res.arrayBuffer;
+	}
 
 	// ── notes
 	createNote(path: string, title: string) { return this.authed<CreatedNote>("POST", "/v1/notes", { body: { path, title } }); }

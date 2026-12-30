@@ -178,3 +178,19 @@
 .linvau-log .linvau-formats { margin-top: var(--size-4-2); }
 .linvau-log .linvau-badge.state-scheduled { background: rgba(var(--color-orange-rgb), 0.18); color: var(--color-orange); }
 .linvau-log .linvau-badge.state-closed { background: var(--background-modifier-border); color: var(--text-muted); }
+
+/* Credits and manual audio */
+.linvau-log .linvau-cr-big { font-size: 28px; font-weight: var(--font-bold); line-height: 1.2; }
+.linvau-log .linvau-cr-big small { font-size: var(--font-ui-small); font-weight: var(--font-normal); color: var(--text-muted); }
+.linvau-bar { height: 8px; border-radius: 8px; background: var(--background-modifier-border); overflow: hidden; margin: var(--size-4-2) 0; }
+.linvau-bar > div { height: 100%; border-radius: 8px; background: var(--interactive-accent); transition: width 0.3s linear; }
+.linvau-log .linvau-btn.linvau-wide { display: flex; width: 100%; justify-content: center; margin-top: var(--size-4-2); height: auto; white-space: normal; }
+.linvau-log .linvau-audio { padding: var(--size-4-2) 0; }
+.linvau-log .linvau-ai-row + .linvau-audio { border-top: 1px solid var(--background-modifier-border); }
+.linvau-log .linvau-chip { display: inline-block; margin: var(--size-4-1) 0; padding: 2px var(--size-4-2); border-radius: var(--radius-s); background: var(--background-modifier-border); font-size: var(--font-ui-smaller); font-weight: var(--font-semibold); }
+.linvau-log .linvau-chip.is-ok { background: rgba(var(--color-green-rgb), 0.15); color: var(--color-green); }
+.linvau-log .linvau-chip.is-warn { background: rgba(var(--color-orange-rgb), 0.15); color: var(--color-orange); }
+.linvau-log .is-short { color: var(--color-orange); margin-top: var(--size-4-2); }
+.linvau-player audio { width: 100%; margin-top: var(--size-4-2); }
+.linvau-cr-row { display: flex; justify-content: space-between; gap: var(--size-4-3); padding: var(--size-4-1) 0; }
+@media (prefers-reduced-motion: reduce) { .linvau-bar > div { transition: none; } }
