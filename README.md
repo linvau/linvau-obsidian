@@ -78,6 +78,12 @@ It works on the **phone** too, with the outline and the context panel.
 
 ![The reader on a phone: the note, its outline and its context panel](https://raw.githubusercontent.com/linvau/linvau-obsidian/main/docs/images/mobile.jpg)
 
+## Listen and AI credits
+
+**Listen to note.** Turn it on for a published note and generate the audio when your text is ready, from the panel or the web portal. You see the approximate cost first, and readers listen free. If you edit the note, the old audio is no longer offered until you update it; it is never regenerated on its own. Only new or changed paragraphs use credits. English and Spanish only, up to 10,000 characters per note. A daily service limit applies.
+
+**Credits.** One balance for audio and AI. An AI review or question uses 1 credit; audio uses 1 credit per 500 characters. Pro includes 100 credits every calendar month (they do not carry over); Free includes 10 trial credits, once. Pro users can buy packs of 100 (US$4) or 300 (US$10) credits, valid for 12 months. See the [Terms](https://linvau.com/terms/).
+
 ## Video subtitles
 
 Put a WebVTT file next to the video, with the same name: `demo.vtt`, or one per language such as `demo.en.vtt` and `demo.es.vtt`. They are published with the video and readers can turn them on in the player. No need to embed the `.vtt` files.
@@ -106,6 +112,8 @@ Put a WebVTT file next to the video, with the same name: `demo.vtt`, or one per 
 | Attachments per note | 60 | 150 |
 | Video subtitles (WebVTT) | Yes | Yes |
 | Reader themes (5 predefined looks for the note body) | — | Yes |
+| AI and audio credits | 10, once | 100 per month |
+| Extra credit packs | — | Yes |
 
 Prices and the full plan comparison: <https://linvau.com/#pricing>. Upgrade from **Settings → LINVAU → Plan** or with the command **Upgrade to Pro**. A Pro subscription can be cancelled at any time from **Manage subscription**; there is a 10-day money-back guarantee. When an account goes back to Free, notes over the limit are **paused, not deleted**, and resume when you upgrade again.
 
@@ -116,8 +124,8 @@ These are required by Obsidian's developer policies:
 - **Account required to publish.** Installing and exploring the plugin needs no account. Publishing needs a LINVAU account (email and a code; no password). Readers of your links never need one.
 - **Payment required for full access.** Pro is a paid subscription. The plugin does not process payments and never sees card data: it opens the payment page of **Creem** (our payment provider and merchant of record) in your browser. The plugin only receives your plan and subscription status from the LINVAU server.
 - **Network use.** Only the notes you choose to publish (and the attachments they embed) are sent to `api.linvau.com`; readers open them at `linvau.page`. The plugin also asks that server for your plan and subscription status. Nothing else in your vault is read or uploaded.
-- **AI review (optional, only when LINVAU switches it on for your account).** «Review before publishing (AI)…» first asks who the note is for (a client, your team, the general public or students), runs automatic checks on your device and, only when you press «Analyse with AI» or «Ask», sends **the text of that one note** to the LINVAU server, which has it processed by **Cloudflare Workers AI** to produce the answer. The plugin asks for your consent the first time. LINVAU does not store the text or the answer and does not use them to train models. The answer includes a publish/review/do-not-publish verdict, a suggested summary for readers, sensitive data with what to do about it, and passages that audience may not follow. Pro includes a monthly allowance; Free has a small trial.
-- **Listen (audio, optional, only when LINVAU switches it on for your account).** If you turn on «Listen to note» for a published note, readers get a button that reads it aloud. The text of that published note is sent by the LINVAU server to **Cloudflare Workers AI** to generate the speech; the audio is cached on LINVAU's storage and deleted when the note changes, is unpublished or the account is deleted. Free accounts get a small number of conversions; replaying a saved audio is free. Nothing is sent from your device for this: it only switches the option.
+- **AI review (optional).** «Review with AI…» first asks who the note is for (a client, your team, the general public or students), runs automatic checks on your device and, only when you press «Analyse with AI» or «Ask», sends **the text of that one note** to the LINVAU server, which has it processed by **Cloudflare Workers AI** to produce the answer. The plugin asks for your consent the first time. LINVAU does not store the text or the answer and does not use them to train models. The answer includes a publish/review/do-not-publish verdict, a suggested summary for readers, sensitive data with what to do about it, and passages that audience may not follow. Each review or question uses 1 credit.
+- **Listen (audio, optional).** Only when you ask for the audio, the text of that published note is sent by the LINVAU server to **Cloudflare Workers AI** to generate the speech. LINVAU stores the audio and per-paragraph pieces, so unchanged text is not charged again. After an edit the audio is no longer offered to readers; the earlier pieces are kept, without public access, until the next generation or until you remove the audio, unpublish the note or delete your account. The voice is synthetic and may mispronounce words.
 - **Reader themes (Pro).** From the note's menu or the command «Reader theme of current note…» you pick one of five predefined looks (Professional, Elegant, Technical, Minimal, Warm) for how readers see the text of the note, in light and dark. It is a setting of the note: nothing is published again, and the choice only sends the theme name to the LINVAU server. A theme replaces the note's own CSS snippet for readers; choosing «My own style» brings the snippet back.
 - **Properties (frontmatter) are removed on your device** before anything is sent.
 - **Local storage.** This device's session (a renewable token) is kept in Obsidian's local storage for the vault, never inside the vault, so it does not travel with sync or git.
@@ -133,7 +141,7 @@ Add these properties to a note. They are applied when the note is saved; a refus
 ```yaml
 linvau-slug: my-proposal     # the link becomes …/n/my-proposal (the old one stops working)
 linvau-indexable: true       # search engines may index the note (not for password-protected notes)
-linvau-audio: true           # readers get a «Listen» button (needs Listen enabled for your account)
+linvau-audio: true           # turns on «Listen to note»; readers get the button once you generate the audio
 ```
 
 Remove `linvau-slug` to go back to the random link. Your notes, plan and billing are also available in the web portal at `https://api.linvau.com/app`.
