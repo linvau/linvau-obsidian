@@ -111,6 +111,7 @@ Put a WebVTT file next to the video, with the same name: `demo.vtt`, or one per 
 | Schedule when a link opens and closes | — | Yes |
 | Attachments per note | 60 | 150 |
 | Video subtitles (WebVTT) | Yes | Yes |
+| Side panel items per note | 3 | 12 |
 | Reader themes (5 predefined looks for the note body) | — | Yes |
 | AI and audio credits | 10, once | 100 per month |
 | Extra credit packs | — | Yes |
