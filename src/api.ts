@@ -71,8 +71,12 @@ export interface Credits {
 	purchased: { remaining: number; expiresAt: string | null };
 	canBuy: boolean; packs: { credits: number; usd: number }[];
 }
-export interface AudioEstimate { state: "none" | "ready" | "stale"; chars: number; credits: number; balance: number; balanceAfter: number; enough: boolean }
+export type VoiceLang = "es" | "en";
+/** `lang`, `translated` and `languages` come from API 0.37.0; an older server sends none of them. */
+export interface AudioEstimate { state: "none" | "ready" | "stale"; chars: number; credits: number; balance: number; balanceAfter: number; enough: boolean; lang?: VoiceLang; translated?: boolean; languages?: { lang: VoiceLang; state: "none" | "ready" | "stale" }[] }
 export interface Device { id: string; name: string; platform: string; createdAt: string; lastSeenAt: string; current: boolean }
+
+const voice = (lang?: VoiceLang) => (lang ? `?lang=${lang}` : "");
 
 /** Supplies a valid access token (renewing it if needed) and can force a renewal. */
 export interface TokenSource {
@@ -175,12 +179,14 @@ export class LinvauApi {
 	// ── credits and manual audio (API 0.35.0)
 	credits() { return this.authed<Credits>("GET", "/v1/credits"); }
 	buyCredits(pack: number, lang: string) { return this.authed<{ url: string }>("POST", "/v1/credits/checkout", { body: { pack, lang } }); }
-	audioEstimate(id: string) { return this.authed<AudioEstimate>("GET", `/v1/notes/${id}/audio`); }
-	audioGenerate(id: string) { return this.authed<{ ok: boolean; credits: number; balance: number }>("POST", `/v1/notes/${id}/audio`); }
+	audioEstimate(id: string, lang?: VoiceLang) { return this.authed<AudioEstimate>("GET", `/v1/notes/${id}/audio${voice(lang)}`); }
+	audioGenerate(id: string, lang?: VoiceLang) { return this.authed<{ ok: boolean; credits: number; balance: number }>("POST", `/v1/notes/${id}/audio${voice(lang)}`); }
+	/** Removes the audio of one language (API 0.37.0). */
+	audioRemove(id: string, lang: VoiceLang) { return this.authed<{ enabled: boolean }>("DELETE", `/v1/notes/${id}/audio${voice(lang)}`); }
 	/** The MP3 of a note, for the author to listen in the panel. It never spends credits. */
-	async audioFile(id: string): Promise<ArrayBuffer> {
+	async audioFile(id: string, lang?: VoiceLang): Promise<ArrayBuffer> {
 		if (!this.tokens) throw new ApiError(401, "Not connected.", "not_connected");
-		const get = async (token: string) => requestUrl({ url: `${this.base()}/v1/notes/${id}/audio/file`, headers: { Authorization: `Bearer ${token}` }, throw: false });
+		const get = async (token: string) => requestUrl({ url: `${this.base()}/v1/notes/${id}/audio/file${voice(lang)}`, headers: { Authorization: `Bearer ${token}` }, throw: false });
 		let res = await get(await this.tokens.accessToken());
 		if (res.status === 401) res = await get(await this.tokens.forceRenew());
 		if (res.status >= 400) throw new ApiError(res.status, `HTTP ${res.status}`);

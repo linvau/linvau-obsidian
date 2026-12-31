@@ -1,5 +1,5 @@
 import { Modal, Notice, Setting, TFile, setIcon } from "obsidian";
-import { ApiError, type AudioEstimate, type Credits } from "./api";
+import { ApiError, type AudioEstimate, type Credits, type VoiceLang } from "./api";
 import type LinvauPlugin from "./main";
 import { openExternal } from "./plan";
 import { errMsg } from "./util";
@@ -14,6 +14,8 @@ export class CreditsController {
 	private players = new Map<string, { key: string; el: HTMLElement; url?: string }>();
 	private working = new Map<string, HTMLElement>();
 	private packsOpen = false;
+	/** Voice the author is looking at, per note; unset = what the server proposes (the note's own language). */
+	private voices = new Map<string, VoiceLang>();
 	private watch: number | null = null;
 
 	constructor(private plugin: LinvauPlugin) {}
@@ -22,6 +24,7 @@ export class CreditsController {
 
 	reset() {
 		this.data = null;
+		this.voices.clear();
 		this.estimates.clear();
 		for (const p of this.players.values()) if (p.url) URL.revokeObjectURL(p.url);
 		this.players.clear();
@@ -111,14 +114,15 @@ export class CreditsController {
 		const busy = this.working.get(id);
 		if (busy) { row.appendChild(busy); return; }
 
-		const key = `${rec.version}:${rec.hash ?? ""}:${rec.audioEnabled ? 1 : 0}`;
+		const voice = this.voices.get(id);
+		const key = `${rec.version}:${rec.hash ?? ""}:${rec.audioEnabled ? 1 : 0}:${voice ?? ""}`;
 		let est = this.estimates.get(id);
 		// Asked again after a minute (the audio may have been updated from the portal); the last answer stays on screen meanwhile.
 		if (!est || est.key !== key || Date.now() - est.at > 60_000) {
 			const entry: { key: string; at: number; value?: AudioEstimate; error?: string } = { key, at: Date.now(), value: est?.key === key ? est.value : undefined };
 			this.estimates.set(id, entry);
 			est = entry;
-			this.plugin.api.audioEstimate(id)
+			this.plugin.api.audioEstimate(id, voice)
 				.then((v) => { entry.value = v; entry.error = undefined; })
 				.catch((e) => { entry.error = audioError(e); })
 				.finally(() => this.plugin.refreshUi());
@@ -130,11 +134,12 @@ export class CreditsController {
 		}
 		const a = est.value;
 		if (!a) { row.createDiv({ cls: "linvau-muted", text: "Checking…" }); return; }
+		if (a.languages) this.renderVoices(row, id, a);
 
 		if (a.state === "ready") {
 			row.createDiv({ cls: "linvau-chip is-ok", text: "Readers can listen" });
-			row.appendChild(this.player(id, key));
-			button(row, "Remove audio", "trash-2", () => this.remove(file));
+			row.appendChild(this.player(id, key, a.lang));
+			button(row, "Remove audio", "trash-2", () => this.remove(file, a.lang));
 			return;
 		}
 		if (a.state === "stale") {
@@ -150,11 +155,21 @@ export class CreditsController {
 			else button(row, "Upgrade to Pro", "crown", () => this.plugin.openUpgrade());
 			return;
 		}
+		if (a.translated) row.createDiv({ cls: "linvau-muted", text: "The note is translated and then read. The translation is not saved." });
 		const verb = a.state === "stale" ? "Update audio" : "Generate audio";
 		button(row, `${verb} · ${a.credits ? (a.credits === 1 ? "1 credit" : `about ${a.credits} credits`) : "no credits"}`, "volume-2", () => {
 			if (!a.credits) return this.generate(file, a);
 			new ConfirmAudioModal(this.plugin, a, verb, () => void this.generate(file, a)).open();
 		}, "mod-cta");
+	}
+
+	private renderVoices(row: HTMLElement, id: string, a: AudioEstimate) {
+		const box = row.createDiv({ cls: "linvau-voices", attr: { role: "group", "aria-label": "Audio language" } });
+		for (const v of a.languages ?? []) {
+			const on = v.lang === a.lang;
+			const b = box.createEl("button", { cls: on ? "mod-cta" : "", text: `${v.lang === "es" ? "Spanish" : "English"}${v.state === "ready" ? " ✓" : ""}`, attr: { "aria-pressed": String(on) } });
+			b.addEventListener("click", () => { this.voices.set(id, v.lang); this.plugin.refreshUi(); });
+		}
 	}
 
 	private async generate(file: TFile, a: AudioEstimate) {
@@ -165,7 +180,7 @@ export class CreditsController {
 		this.working.set(id, progress.el);
 		this.plugin.refreshUi();
 		try {
-			const r = await this.plugin.api.audioGenerate(id);
+			const r = await this.plugin.api.audioGenerate(id, a.lang);
 			await progress.done();
 			rec.audioEnabled = true;
 			await this.plugin.keepAudioProperty(file, true);
@@ -181,13 +196,14 @@ export class CreditsController {
 		await this.refresh();
 	}
 
-	private async remove(file: TFile) {
+	private async remove(file: TFile, lang?: VoiceLang) {
 		const rec = this.plugin.data.notes[file.path];
 		if (!rec) return;
 		try {
-			await this.plugin.api.setAudio(rec.noteId, false);
-			rec.audioEnabled = false;
-			await this.plugin.keepAudioProperty(file, false);
+			// With a language, only that audio goes; the note stays on while another one exists.
+			const enabled = lang ? (await this.plugin.api.audioRemove(rec.noteId, lang)).enabled : (await this.plugin.api.setAudio(rec.noteId, false)).enabled;
+			rec.audioEnabled = enabled;
+			await this.plugin.keepAudioProperty(file, enabled);
 			await this.plugin.saveState();
 			this.dropPlayer(rec.noteId);
 			this.estimates.delete(rec.noteId);
@@ -204,7 +220,7 @@ export class CreditsController {
 		this.players.delete(id);
 	}
 
-	private player(id: string, key: string): HTMLElement {
+	private player(id: string, key: string, lang?: VoiceLang): HTMLElement {
 		const have = this.players.get(id);
 		if (have && have.key === key) return have.el;
 		this.dropPlayer(id);
@@ -212,7 +228,7 @@ export class CreditsController {
 		const p: { key: string; el: HTMLElement; url?: string } = { key, el };
 		this.players.set(id, p);
 		el.createDiv({ cls: "linvau-muted", text: "Loading audio…" });
-		this.plugin.api.audioFile(id).then((data) => {
+		this.plugin.api.audioFile(id, lang).then((data) => {
 			if (this.players.get(id) !== p) return;
 			p.url = URL.createObjectURL(new Blob([data], { type: "audio/mpeg" }));
 			el.empty();
@@ -234,14 +250,14 @@ class ConfirmAudioModal extends Modal {
 	onOpen() {
 		const { contentEl, a } = this;
 		this.titleEl.setText(`${this.verb} for this note?`);
-		const rows: [string, string][] = [["New text", `${a.chars.toLocaleString("en")} characters`], ["Credits used", `about ${a.credits}`], ["Balance after", `around ${a.balanceAfter}`]];
+		const rows: [string, string][] = [...(a.lang ? [["Language", a.lang === "es" ? "Spanish" : "English"] as [string, string]] : []), ["New text", `${a.chars.toLocaleString("en")} characters`], ["Credits used", `about ${a.credits}`], ["Balance after", `around ${a.balanceAfter}`]];
 		const t = contentEl.createDiv();
 		for (const [k, v] of rows) {
 			const r = t.createDiv({ cls: "linvau-cr-row" });
 			r.createSpan({ text: k });
 			r.createEl("strong", { text: v });
 		}
-		contentEl.createEl("p", { cls: "setting-item-description", text: "Readers listen free. English and Spanish only. The text is sent to Cloudflare Workers AI to create the voice." });
+		contentEl.createEl("p", { cls: "setting-item-description", text: "Readers listen free. The text is sent to Cloudflare Workers AI to translate it when needed and to create the voice." });
 		new Setting(contentEl)
 			.addButton((b) => b.setButtonText("Cancel").onClick(() => this.close()))
 			.addButton((b) => b.setButtonText(this.verb).setCta().onClick(() => { this.close(); this.go(); }));
@@ -307,7 +323,7 @@ function audioError(e: unknown): string {
 	const code = e instanceof ApiError ? e.code : undefined;
 	const known: Record<string, string> = {
 		no_credits: "You don’t have enough credits.",
-		audio_lang: "Audio is only available for English and Spanish notes.",
+		audio_lang: "Audio is available in English or Spanish.",
 		audio_empty: "The note has too little text.",
 		audio_too_long: "This note is too long to convert.",
 		audio_budget: "Listen reached its limit for today. Try again tomorrow. No credits were used.",

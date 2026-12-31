@@ -89,7 +89,21 @@ export default class LinvauPlugin extends Plugin {
 		this.api = new LinvauApi(() => this.apiBase());
 		this.session = new Session(this.app, this.api, (level, msg) => this.logger[level](msg));
 		this.api.tokens = this.session;
-		this.register(this.session.onChange(() => { this.refreshUi(); if (this.session.connected && !this.plan) void this.refreshPlan(); }));
+		// 0.22.0: everything remembered about an account (plan, credits, features) is dropped when the account or the server changes.
+		let account = this.session.email;
+		this.register(this.session.onChange(() => {
+			if (this.session.email !== account) {
+				account = this.session.email;
+				this.plan = null;
+				this.askStatus = null;
+				this.audioStatus = null;
+				this.accountNotes = null;
+				this.credits.reset();
+				if (account) { void this.refreshAsk(); void this.refreshAudio(); }
+			}
+			this.refreshUi();
+			if (this.session.connected && !this.plan) void this.refreshPlan();
+		}));
 		// 0.1.5: the fixed early-access token is replaced by an account; remove it from this device.
 		if (this.app.loadLocalStorage(LEGACY_TOKEN_KEY)) {
 			this.app.saveLocalStorage(LEGACY_TOKEN_KEY, null);
