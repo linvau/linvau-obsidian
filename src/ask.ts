@@ -1,4 +1,5 @@
 import { App, Modal, Notice, Setting, TFile, setIcon } from "obsidian";
+import { aiNotice } from "./ai";
 import { forAi } from "./privacy";
 import { ApiError, type AskGoal, type AskResult, type AskStatus } from "./api";
 import type LinvauPlugin from "./main";
@@ -80,7 +81,7 @@ const GOALS: { id: AskGoal; chip: string; label: string }[] = [
 	{ id: "students", chip: "Students", label: "students" },
 ];
 
-const CONSENT = "Properties, comments and the names of linked notes and files are removed first. The remaining text is sent to LINVAU and processed by Cloudflare Workers AI to produce the answer. LINVAU does not store the text or the answer and does not use them to train models.";
+const CONSENT = "Properties, comments and the names of linked notes and files are removed first. The remaining text is sent to LINVAU and processed by our AI service provider to produce the answer. LINVAU does not store the text or the answer and does not use them to train models.";
 
 /** The title readers see: the `title` property, or the file name. */
 function publicTitle(app: App, file: TFile): string {
@@ -117,6 +118,7 @@ export class AskModal extends Modal {
 		for (const f of findings) ul.createEl("li", { cls: f.level === "warn" ? "is-warn" : "is-ok", text: `${f.level === "warn" ? "⚠" : "✔"} ${f.text}` });
 
 		contentEl.createEl("h4", { text: "3 · AI review" });
+		aiNotice(contentEl);
 		this.counter = contentEl.createEl("p", { cls: "setting-item-description" });
 		this.renderCounter();
 		const note = contentEl.createEl("p", { cls: "setting-item-description", text: CONSENT });
@@ -196,7 +198,10 @@ export class AskModal extends Modal {
 		return new Promise((resolve) => {
 			const m = new Modal(this.app);
 			m.titleEl.setText("Send this note to the AI assistant?");
+			m.modalEl.addClass("linvau-consent");
 			m.contentEl.createEl("p", { text: CONSENT });
+			m.contentEl.createEl("p").createEl("a", { text: "Privacy Policy", href: "https://linvau.com/privacy/" });
+			aiNotice(m.contentEl);
 			let done = false;
 			const end = (v: boolean) => { if (done) return; done = true; resolve(v); m.close(); };
 			new Setting(m.contentEl)
@@ -210,7 +215,7 @@ export class AskModal extends Modal {
 	private render(out: HTMLElement, r: AskResult) {
 		out.empty();
 		if (r.partial) out.createEl("p", { cls: "linvau-ask-partial", text: "The note is long: only its beginning and end were analysed." });
-		if (r.mode === "question") { out.createDiv({ cls: "linvau-ask-answer", text: r.answer ?? "" }); return; }
+		if (r.mode === "question") { out.createDiv({ cls: "linvau-ask-answer", text: r.answer ?? "" }); aiNotice(out); return; }
 		const v = r.result!;
 		const g = GOALS.find((x) => x.id === this.goal)!;
 		const nS = v.sensitive.length, nC = v.clarity.length;
@@ -238,6 +243,7 @@ export class AskModal extends Modal {
 		};
 		block("Sensitive data, in context", v.sensitive.map((s) => ({ head: s.where, body: s.what, extra: s.suggestion })), "Nothing stood out. This is not a guarantee: check before publishing.");
 		block(`What ${g.label} may not follow`, v.clarity.map((c) => ({ head: c.where, body: c.issue, extra: c.suggestion })), "Nothing stood out.");
+		aiNotice(out);
 	}
 
 	private renderError(out: HTMLElement, e: unknown) {

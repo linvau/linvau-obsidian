@@ -82,11 +82,11 @@ export class LinvauSettingTab extends PluginSettingTab {
 					}
 				}));
 
-		new Setting(containerEl).setName("Sync").setHeading();
+		new Setting(containerEl).setName("Publishing").setHeading();
 
 		new Setting(containerEl)
-			.setName("Debounce (seconds)")
-			.setDesc("Wait this long after the last save before publishing. PRD range: 5–10 s.")
+			.setName("Wait before publishing (seconds)")
+			.setDesc("After you stop editing, wait this long before updating your link.")
 			.addSlider((s) =>
 				s.setLimits(2, 30, 1)
 					.setValue(this.plugin.data.settings.debounceSeconds)
@@ -115,9 +115,11 @@ export class LinvauSettingTab extends PluginSettingTab {
 					await this.plugin.saveState();
 				}));
 
+		new Setting(containerEl).setName("Support").setHeading();
+
 		new Setting(containerEl)
 			.setName("Show technical details")
-			.setDesc("Adds sync metrics, the event log and diagnostics to the bottom of the LINVAU panel. Only needed when support asks for them.")
+			.setDesc("Adds publishing times, the event log and diagnostics to the bottom of the LINVAU panel. Only needed when support asks for them.")
 			.addToggle((t) =>
 				t.setValue(this.plugin.data.settings.showTechnical === true).onChange(async (v) => {
 					this.plugin.data.settings.showTechnical = v;
@@ -127,7 +129,7 @@ export class LinvauSettingTab extends PluginSettingTab {
 
 		new Setting(containerEl)
 			.setName("Verbose log")
-			.setDesc("Also log every save event and skipped (unchanged) syncs.")
+			.setDesc("Also log every save, including the ones with no changes to publish.")
 			.addToggle((t) =>
 				t.setValue(this.plugin.data.settings.verbose).onChange(async (v) => {
 					this.plugin.data.settings.verbose = v;

@@ -195,5 +195,25 @@
 .linvau-cr-row { display: flex; justify-content: space-between; gap: var(--size-4-3); padding: var(--size-4-1) 0; }
 @media (prefers-reduced-motion: reduce) { .linvau-bar > div { transition: none; } }
 
-.linvau-log .linvau-voices { display: flex; gap: var(--size-4-2); margin: var(--size-4-2) 0; }
-.linvau-log .linvau-voices button { flex: 1; }
+.linvau-log .linvau-voices { display: grid; grid-template-columns: 1fr 1fr; gap: var(--size-4-2); margin: var(--size-4-2) 0; }
+.linvau-log .linvau-voice { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; height: auto; padding: var(--size-4-2) var(--size-4-3); border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); }
+.linvau-log .linvau-voice.is-on { border-color: var(--interactive-accent); background: rgba(var(--color-purple-rgb), 0.15); }
+.linvau-voice-name { font-weight: var(--font-semibold); }
+.linvau-voice-state { font-size: var(--font-ui-smaller); color: var(--text-muted); }
+.linvau-voice-state.is-ready { color: var(--color-green); }
+.linvau-voice-state.is-stale { color: var(--color-orange); }
+
+/* AI notice (0.23.0) */
+.linvau-ai-notice { display: flex; gap: var(--size-4-2); align-items: flex-start; margin: var(--size-4-2) 0; padding: var(--size-4-2) var(--size-4-3); border: 1px solid rgba(var(--color-yellow-rgb), 0.35); border-radius: var(--radius-m); background: rgba(var(--color-yellow-rgb), 0.08); font-size: var(--font-ui-smaller); }
+.linvau-ai-notice-icon { display: flex; flex: none; --icon-size: 14px; }
+
+/* Audio dialog, consent and review windows */
+.linvau-audio-modal, .linvau-consent { border-top: 3px solid var(--interactive-accent); max-width: 460px; }
+.linvau-am-sub, .linvau-am-meta { color: var(--text-muted); font-size: var(--font-ui-small); }
+.linvau-am-stats { display: grid; grid-template-columns: 1fr 1fr; gap: var(--size-4-2); margin: var(--size-4-4) 0 var(--size-4-3); }
+.linvau-am-stat { display: flex; flex-direction: column; padding: var(--size-4-3); border-radius: var(--radius-m); background: var(--background-secondary); }
+.linvau-am-stat strong { font-size: 26px; line-height: 1.2; }
+.linvau-am-stat span { color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.linvau-am-short { color: var(--color-orange); font-size: var(--font-ui-small); }
+.linvau-ask { border-top: 3px solid var(--interactive-accent); }
+.linvau-ask h4 { margin-top: var(--size-4-4); padding-top: var(--size-4-3); border-top: 1px solid var(--background-modifier-border); }

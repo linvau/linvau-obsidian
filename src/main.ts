@@ -116,7 +116,7 @@ export default class LinvauPlugin extends Plugin {
 		this.settingTab = new LinvauSettingTab(this.app, this);
 		this.addSettingTab(this.settingTab);
 		this.registerView(LOG_VIEW_TYPE, (leaf: WorkspaceLeaf) => new LinvauLogView(leaf, this));
-		this.addRibbonIcon("radio", "LINVAU sync panel", () => void this.openLogView());
+		this.addRibbonIcon("radio", "LINVAU panel", () => void this.openLogView());
 
 		if (!Platform.isMobile) {
 			this.statusEl = this.addStatusBarItem();
@@ -381,7 +381,7 @@ export default class LinvauPlugin extends Plugin {
 	confirmDisconnect() {
 		if (!this.session.connected) { new Notice("LINVAU: this device is not connected."); return; }
 		this.confirm("Disconnect this device?",
-			"Links you published stay online. This device stops syncing until you connect it again.",
+			"Links you published stay online. This device stops updating your links until you connect it again.",
 			"Disconnect", () => void this.disconnect());
 	}
 
@@ -1063,7 +1063,7 @@ export default class LinvauPlugin extends Plugin {
 				if (!checking) void this.openAsk(f);
 				return true;
 			} });
-		this.addCommand({ id: "publish-current", name: "Publish current note (or sync now)", icon: "radio",
+		this.addCommand({ id: "publish-current", name: "Publish current note (or update it now)", icon: "radio",
 			checkCallback: withActive((f) => void this.publish(f)) });
 		this.addCommand({ id: "copy-link", name: "Copy link of current note", icon: "link",
 			checkCallback: withActive((f) => void this.copyLink(this.data.notes[f.path]), true) });
@@ -1111,8 +1111,8 @@ export default class LinvauPlugin extends Plugin {
 			} });
 		this.addCommand({ id: "embedded-content", name: "Embedded content and links of current note…", icon: "layers",
 			checkCallback: withActive((f) => void this.openEmbeds(f), true) });
-		this.addCommand({ id: "open-panel", name: "Open sync panel", icon: "radio", callback: () => void this.openLogView() });
-		this.addCommand({ id: "sync-all", name: "Sync all published notes", icon: "refresh-cw", callback: () => this.syncAll() });
+		this.addCommand({ id: "open-panel", name: "Open panel", icon: "radio", callback: () => void this.openLogView() });
+		this.addCommand({ id: "sync-all", name: "Update all published notes", icon: "refresh-cw", callback: () => this.syncAll() });
 		this.addCommand({ id: "resolve-conflict", name: "Resolve conflict of current note", icon: "git-compare",
 			checkCallback: (checking: boolean) => {
 				const f = this.app.workspace.getActiveFile();
@@ -1176,7 +1176,7 @@ export default class LinvauPlugin extends Plugin {
 		if (this.askStatus?.available) add("publish", "review before publishing (AI)…", "sparkles", () => void this.openAsk(file));
 		if (!rec) {
 			add("publish", "publish note", "radio", () => void this.publish(file));
-			add("panel", "open sync panel", "activity", () => void this.openLogView());
+			add("panel", "open panel", "activity", () => void this.openLogView());
 			return;
 		}
 		info(`Updated ${ago(rec.lastSyncAt)}${rec.protected ? " · password" : ""}`);
@@ -1198,7 +1198,7 @@ export default class LinvauPlugin extends Plugin {
 				add("publish", "version history…", "history", () => void this.openHistory(file));
 				add("publish", "reader theme…", "palette", () => void this.openThemes(file));
 			} else {
-				add("publish", "sync now", "refresh-cw", () => void this.publish(file));
+				add("publish", "publish now", "refresh-cw", () => void this.publish(file));
 				add("publish", "version history…", "history", () => void this.openHistory(file));
 				add("publish", "reader theme…", "palette", () => void this.openThemes(file));
 				add("publish", "switch to Review mode", "eye", () => void this.setMode(file, "REVIEW"));
@@ -1218,7 +1218,7 @@ export default class LinvauPlugin extends Plugin {
 		add("link", "regenerate link…", "rotate-ccw", () => this.confirmRegenerate(file));
 		add("link", "unpublish…", "x-circle", () => this.confirmUnpublish(file), true);
 		if (this.plan?.plan === "free" && this.plan.enforced) add("pro", "go Pro…", "crown", () => void this.openUpgrade());
-		add("panel", "open sync panel", "activity", () => void this.openLogView());
+		add("panel", "open panel", "activity", () => void this.openLogView());
 	}
 
 	async publish(file: TFile) {

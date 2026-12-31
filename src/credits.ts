@@ -1,6 +1,7 @@
 import { Modal, Notice, Setting, TFile, setIcon } from "obsidian";
 import { ApiError, type AudioEstimate, type Credits, type VoiceLang } from "./api";
 import type LinvauPlugin from "./main";
+import { aiNotice } from "./ai";
 import { openExternal } from "./plan";
 import { errMsg } from "./util";
 
@@ -17,6 +18,7 @@ export class CreditsController {
 	/** Voice the author is looking at, per note; unset = what the server proposes (the note's own language). */
 	private voices = new Map<string, VoiceLang>();
 	private watch: number | null = null;
+	private asking = false;
 
 	constructor(private plugin: LinvauPlugin) {}
 
@@ -73,7 +75,7 @@ export class CreditsController {
 		parent.createDiv({ cls: "linvau-muted", text: "Checkout opens in your browser." });
 	}
 
-	private async buy(pack: number) {
+	async buy(pack: number) {
 		try {
 			const { url } = await this.plugin.api.buyCredits(pack, this.plugin.deviceInfo().lang);
 			openExternal(url);
@@ -134,7 +136,8 @@ export class CreditsController {
 		}
 		const a = est.value;
 		if (!a) { row.createDiv({ cls: "linvau-muted", text: "Checking…" }); return; }
-		if (a.languages) this.renderVoices(row, id, a);
+		// An older server has no language list: one button, as before.
+		if (a.languages) this.renderVoices(row, file, id, a);
 
 		if (a.state === "ready") {
 			row.createDiv({ cls: "linvau-chip is-ok", text: "Readers can listen" });
@@ -142,34 +145,42 @@ export class CreditsController {
 			button(row, "Remove audio", "trash-2", () => this.remove(file, a.lang));
 			return;
 		}
-		if (a.state === "stale") {
-			row.createDiv({ cls: "linvau-chip is-warn", text: "Out of date · readers can’t listen" });
-			row.createDiv({ cls: "linvau-muted", text: a.credits ? `About ${plural(a.credits)} will be used.` : "No credits will be used." });
-		} else {
-			row.createDiv({ cls: "linvau-chip", text: "No audio yet" });
-			row.createDiv({ cls: "linvau-muted", text: "Nothing is generated until you ask." });
-		}
-		if (!a.enough) {
-			row.createDiv({ cls: "linvau-muted is-short", text: `This audio needs about ${plural(a.credits)} and you have ${a.balance}.` });
-			if (this.data?.canBuy) this.renderPacks(row);
-			else button(row, "Upgrade to Pro", "crown", () => this.plugin.openUpgrade());
-			return;
-		}
-		if (a.translated) row.createDiv({ cls: "linvau-muted", text: "The note is translated and then read. The translation is not saved." });
-		const verb = a.state === "stale" ? "Update audio" : "Generate audio";
-		button(row, `${verb} · ${a.credits ? (a.credits === 1 ? "1 credit" : `about ${a.credits} credits`) : "no credits"}`, "volume-2", () => {
-			if (!a.credits) return this.generate(file, a);
-			new ConfirmAudioModal(this.plugin, a, verb, () => void this.generate(file, a)).open();
-		}, "mod-cta");
+		if (a.state === "stale") row.createDiv({ cls: "linvau-chip is-warn", text: "Out of date · readers can’t listen" });
+		if (a.languages) row.createDiv({ cls: "linvau-muted", text: a.state === "stale" ? "Click the language to update it." : "Click a language to generate its audio." });
+		else button(row, a.state === "stale" ? "Update audio" : "Generate audio", "volume-2", () => this.offer(file, a), "mod-cta");
 	}
 
-	private renderVoices(row: HTMLElement, id: string, a: AudioEstimate) {
+	/** One card per language: a ready audio is shown, anything else opens the dialog straight away. */
+	private renderVoices(row: HTMLElement, file: TFile, id: string, a: AudioEstimate) {
 		const box = row.createDiv({ cls: "linvau-voices", attr: { role: "group", "aria-label": "Audio language" } });
 		for (const v of a.languages ?? []) {
 			const on = v.lang === a.lang;
-			const b = box.createEl("button", { cls: on ? "mod-cta" : "", text: `${v.lang === "es" ? "Spanish" : "English"}${v.state === "ready" ? " ✓" : ""}`, attr: { "aria-pressed": String(on) } });
-			b.addEventListener("click", () => { this.voices.set(id, v.lang); this.plugin.refreshUi(); });
+			const b = box.createEl("button", { cls: `linvau-voice${on ? " is-on" : ""}`, attr: { "aria-pressed": String(on) } });
+			b.createSpan({ cls: "linvau-voice-name", text: voiceName(v.lang) });
+			b.createSpan({ cls: `linvau-voice-state is-${v.state}`, text: v.state === "ready" ? "✓ Ready" : v.state === "stale" ? "Update →" : "Generate →" });
+			b.addEventListener("click", () => void this.choose(file, id, v.lang, v.state === "ready"));
 		}
+	}
+
+	private async choose(file: TFile, id: string, lang: VoiceLang, ready: boolean) {
+		this.voices.set(id, lang);
+		this.plugin.refreshUi();
+		if (ready || this.asking) return;
+		this.asking = true;
+		try {
+			await this.offer(file, await this.plugin.api.audioEstimate(id, lang));
+		} catch (e) {
+			new Notice(`LINVAU: ${audioError(e)}`, 8000);
+		} finally {
+			this.asking = false;
+		}
+	}
+
+	/** Nothing is charged without the dialog; when there is nothing to pay it is generated at once. */
+	private async offer(file: TFile, a: AudioEstimate) {
+		if (a.state === "ready") return;
+		if (a.enough && !a.credits) return this.generate(file, a);
+		new AudioModal(this.plugin, this, a, () => void this.generate(file, a)).open();
 	}
 
 	private async generate(file: TFile, a: AudioEstimate) {
@@ -242,25 +253,40 @@ export class CreditsController {
 	}
 }
 
-class ConfirmAudioModal extends Modal {
-	constructor(private plugin: LinvauPlugin, private a: AudioEstimate, private verb: string, private go: () => void) {
+class AudioModal extends Modal {
+	constructor(private plugin: LinvauPlugin, private credits: CreditsController, private a: AudioEstimate, private go: () => void) {
 		super(plugin.app);
 	}
 
 	onOpen() {
 		const { contentEl, a } = this;
-		this.titleEl.setText(`${this.verb} for this note?`);
-		const rows: [string, string][] = [...(a.lang ? [["Language", a.lang === "es" ? "Spanish" : "English"] as [string, string]] : []), ["New text", `${a.chars.toLocaleString("en")} characters`], ["Credits used", `about ${a.credits}`], ["Balance after", `around ${a.balanceAfter}`]];
-		const t = contentEl.createDiv();
-		for (const [k, v] of rows) {
-			const r = t.createDiv({ cls: "linvau-cr-row" });
-			r.createSpan({ text: k });
-			r.createEl("strong", { text: v });
+		this.modalEl.addClass("linvau-audio-modal");
+		const stale = a.state === "stale";
+		const name = a.lang ? voiceName(a.lang) : "";
+		this.titleEl.setText(stale ? `Update the ${name ? `${name} ` : ""}audio` : name ? `Listen in ${name}` : "Listen to note");
+		contentEl.createDiv({ cls: "linvau-am-sub", text: a.translated ? "Translated from the note, then read aloud" : "The note, read aloud" });
+		const stats = contentEl.createDiv({ cls: "linvau-am-stats" });
+		for (const [value, label] of [[`≈ ${a.credits}`, a.credits === 1 ? "credit" : "credits"], a.enough ? [`≈ ${a.balanceAfter}`, "balance after"] : [String(a.balance), "your balance"]]) {
+			const box = stats.createDiv({ cls: "linvau-am-stat" });
+			box.createEl("strong", { text: value });
+			box.createSpan({ text: label });
 		}
-		contentEl.createEl("p", { cls: "setting-item-description", text: "Readers listen free. The text is sent to Cloudflare Workers AI to translate it when needed and to create the voice." });
+		contentEl.createDiv({ cls: "linvau-am-meta", text: `${a.chars.toLocaleString("en")} new characters · Readers listen free` });
+		aiNotice(contentEl, a.translated ? "AI voice and translation can make mistakes." : "The AI voice can make mistakes.");
+		if (!a.enough) {
+			contentEl.createDiv({ cls: "linvau-am-short", text: "You do not have enough credits for this audio." });
+			const data = this.credits.data;
+			const row = new Setting(contentEl).addButton((b) => b.setButtonText("Cancel").onClick(() => this.close()));
+			if (data?.canBuy) {
+				for (const p of data.packs) row.addButton((b) => b.setButtonText(`${p.credits} credits · US$ ${p.usd}`).setCta().onClick(() => { this.close(); void this.credits.buy(p.credits); }));
+			} else {
+				row.addButton((b) => b.setButtonText("Upgrade to Pro").setCta().onClick(() => { this.close(); void this.plugin.openUpgrade(); }));
+			}
+			return;
+		}
 		new Setting(contentEl)
 			.addButton((b) => b.setButtonText("Cancel").onClick(() => this.close()))
-			.addButton((b) => b.setButtonText(this.verb).setCta().onClick(() => { this.close(); this.go(); }));
+			.addButton((b) => b.setButtonText(stale ? "Update audio" : "Generate audio").setCta().onClick(() => { this.close(); this.go(); }));
 	}
 
 	onClose() { this.contentEl.empty(); }
@@ -268,6 +294,7 @@ class ConfirmAudioModal extends Modal {
 
 // ───────────── small pieces
 
+const voiceName = (l: VoiceLang) => (l === "es" ? "Spanish" : "English");
 const plural = (n: number) => (n === 1 ? "1 credit" : `${n} credits`);
 const day = (iso: string, year = false) => new Date(iso).toLocaleDateString("en", { day: year ? undefined : "numeric", month: "short", year: year ? "numeric" : undefined, timeZone: "UTC" });
 

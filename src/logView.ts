@@ -1,5 +1,6 @@
 import { formatsHint } from "./content";
 import { ItemView, TFile, WorkspaceLeaf, setIcon, setTooltip } from "obsidian";
+import { aiNotice } from "./ai";
 import type LinvauPlugin from "./main";
 import { LOGO_FOR_DARK, LOGO_FOR_LIGHT } from "./brandLogo";
 import { scheduleState, type NoteRecord } from "./types";
@@ -231,7 +232,7 @@ export class LinvauLogView extends ItemView {
 				this.button(pub, { label: rec.pendingVersion ? `Publish revision… (v${rec.pendingVersion})` : "Publish revision…", icon: "send", tip: "Compare your pending changes with the published version and publish them.", onClick: () => plugin.openReview(file) });
 				if (rec.pendingVersion) this.button(pub, { label: "Discard pending…", icon: "undo-2", tip: "Throws away the saved changes that are not published. Your local note is not touched.", cls: "mod-warning", onClick: () => { plugin.confirmDiscard(file); } });
 			} else {
-				this.button(pub, { label: "Sync now", icon: "refresh-cw", tip: "Sends the latest version of the note now, without waiting for the automatic sync.", onClick: () => plugin.publish(file) });
+				this.button(pub, { label: "Publish now", icon: "refresh-cw", tip: "Sends the latest version of the note now, without waiting.", onClick: () => plugin.publish(file) });
 			}
 			this.toggle(pub, {
 				label: "Review mode", icon: "eye", on: review, tone: "review",
@@ -270,7 +271,7 @@ export class LinvauLogView extends ItemView {
 			const text = row.createDiv({ cls: "linvau-ai-text" });
 			text.createDiv({ cls: "linvau-ai-title", text: "Review before publishing" });
 			text.createDiv({ cls: "linvau-muted", text: "An assistant reads the note and flags sensitive data or unclear passages." });
-			const b = this.button(row, { label: credits.enabled ? "Review with AI… · 1 credit" : "Review with AI…", icon: "sparkles", tip: "Analyses this note before you publish it. Its text is sent to Cloudflare Workers AI to answer and is not stored.", onClick: () => { if (file) void plugin.openAsk(file); } });
+			const b = this.button(row, { label: credits.enabled ? "Review with AI… · 1 credit" : "Review with AI…", icon: "sparkles", tip: "Analyses this note before you publish it. Its text is sent to our AI service provider to answer and is not stored.", onClick: () => { if (file) void plugin.openAsk(file); } });
 			b.disabled = !isMd;
 		}
 
@@ -298,6 +299,7 @@ export class LinvauLogView extends ItemView {
 				});
 			}
 		}
+		aiNotice(card, "AI results, voice and translation can make mistakes.");
 	}
 
 	private renderNotes(root: HTMLElement) {
@@ -385,7 +387,7 @@ export class LinvauLogView extends ItemView {
 		const api = all.map((s) => s.api);
 		const p95 = percentile(since, 95);
 
-		details.createEl("h4", { text: "Sync latency (last save → live)" });
+		details.createEl("h4", { text: "Publish latency (last save → live)" });
 		const grid = details.createDiv({ cls: "linvau-grid" });
 		const stat = (label: string, value: string) => {
 			const cell = grid.createDiv({ cls: "linvau-stat" });
@@ -417,7 +419,7 @@ export class LinvauLogView extends ItemView {
 
 		const actions = details.createDiv({ cls: "linvau-actions" });
 		this.button(actions, { label: "Copy diagnostics", icon: "clipboard-copy", tip: "Copies a technical summary to send to support if something fails.", onClick: () => plugin.copyDiagnostics() });
-		this.button(actions, { label: "Sync all", icon: "refresh-cw", tip: "Syncs every published note of this vault.", onClick: () => { plugin.syncAll(); } });
+		this.button(actions, { label: "Publish all", icon: "refresh-cw", tip: "Updates every published note of this vault.", onClick: () => { plugin.syncAll(); } });
 		this.button(actions, { label: "Clear", icon: "trash-2", tip: "Empties the event log and the metrics of this panel. Your notes are not affected.", onClick: () => plugin.clearDiagnostics() });
 
 		details.createEl("h4", { text: "Event log" });
