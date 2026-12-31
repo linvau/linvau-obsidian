@@ -6,6 +6,10 @@ Publish individual notes as **live links**. Choose a note, get a link, and every
 
 Readers need no account and no Obsidian.
 
+## Discover LINVAU
+
+[![Discover LINVAU: your notes, always live. Explore the example notes](https://raw.githubusercontent.com/linvau/linvau-obsidian/main/docs/images/discover-banner.jpg)](https://linvau.page/n/discover-linvau)
+
 ## Video
 
 [![Watch the LINVAU guide on YouTube](https://raw.githubusercontent.com/linvau/linvau-obsidian/main/docs/images/video.jpg)](https://youtu.be/gRKcgwY82o0)
