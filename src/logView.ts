@@ -137,6 +137,10 @@ export class LinvauLogView extends ItemView {
 		const who = acct.createDiv({ cls: "linvau-account-who" });
 		who.createDiv({ cls: "linvau-muted", text: "Connected as" });
 		who.createDiv({ cls: "linvau-account-email", text: plugin.session.email ?? "" });
+		const portal = who.createEl("a", { cls: "linvau-portal-link", text: "Open web portal", href: "#" });
+		setIcon(portal.createSpan(), "external-link");
+		setTooltip(portal, "Custom domain, audio, credits, billing and account, in your browser.", { delay: 300 });
+		portal.addEventListener("click", (e) => { e.preventDefault(); plugin.openWebPortal(); });
 		const b = plugin.plan;
 		if (b && b.plan !== "pilot") acct.createSpan({ cls: `linvau-plan${b.plan === "pro" ? " is-pro" : ""}`, text: b.plan === "pro" ? "PRO" : "FREE" });
 

@@ -350,6 +350,12 @@ export default class LinvauPlugin extends Plugin {
 		new UpgradeModal(this).open();
 	}
 
+	/** The web portal: custom domain, audio, credits, billing and account. It asks for its own sign-in (email and code). */
+	openWebPortal() {
+		const base = this.data.settings.apiBase;
+		window.open(base ? `${base.replace(/\/+$/, "")}/app` : "https://app.linvau.com/app");
+	}
+
 	async openPortal() {
 		if (!(await this.ensureConnected("Connect your LINVAU account to manage your subscription."))) return;
 		try {
@@ -1121,6 +1127,7 @@ export default class LinvauPlugin extends Plugin {
 				return true;
 			} });
 		this.addCommand({ id: "upgrade", name: "Upgrade to Pro…", icon: "sparkles", callback: () => void this.openUpgrade() });
+		this.addCommand({ id: "web-portal", name: "Open web portal (domain, credits, account)", icon: "external-link", callback: () => this.openWebPortal() });
 		this.addCommand({ id: "manage-subscription", name: "Manage subscription (billing portal)", icon: "credit-card", callback: () => void this.openPortal() });
 		this.addCommand({ id: "connect", name: "Connect this device", icon: "log-in",
 			callback: () => void this.ensureConnected() });

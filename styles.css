@@ -95,6 +95,8 @@
 .linvau-log .linvau-account-icon svg { width: 18px; height: 18px; }
 .linvau-log .linvau-account-who { flex: 1; min-width: 0; }
 .linvau-log .linvau-account-email { font-weight: var(--font-semibold); overflow-wrap: anywhere; }
+.linvau-log .linvau-portal-link { display: inline-flex; align-items: center; gap: var(--size-4-1); margin-top: var(--size-4-1); font-size: var(--font-ui-smaller); }
+.linvau-log .linvau-portal-link svg { width: 12px; height: 12px; }
 .linvau-log .linvau-plan { font-size: var(--font-ui-smaller); font-weight: var(--font-bold); padding: 1px var(--size-4-2); border-radius: var(--radius-s); background: var(--background-modifier-hover); color: var(--text-muted); letter-spacing: 0.04em; }
 .linvau-log .linvau-plan.is-pro { background: var(--interactive-accent); color: var(--text-on-accent); }
 .linvau-log .linvau-upsell { display: flex; align-items: center; justify-content: space-between; gap: var(--size-4-2); flex-wrap: wrap; padding: var(--size-4-2) var(--size-4-3); margin-bottom: var(--size-4-2); border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-secondary); }

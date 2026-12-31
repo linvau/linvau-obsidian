@@ -82,6 +82,11 @@ export class LinvauSettingTab extends PluginSettingTab {
 					}
 				}));
 
+		new Setting(containerEl)
+			.setName("Web portal")
+			.setDesc("Set up your custom domain and manage audio, credits, billing and your account in the browser. Sign in with your email and a one-time code.")
+			.addButton((b) => b.setButtonText("Open portal").onClick(() => this.plugin.openWebPortal()));
+
 		new Setting(containerEl).setName("Publishing").setHeading();
 
 		new Setting(containerEl)
