@@ -8,7 +8,7 @@ Readers need no account and no Obsidian.
 
 ## Video
 
-[![Watch the LINVAU guide on YouTube](https://raw.githubusercontent.com/linvau/linvau-obsidian/main/docs/images/video.jpg)](https://youtu.be/1W1Ah0-rDhs)
+[![Watch the LINVAU guide on YouTube](https://raw.githubusercontent.com/linvau/linvau-obsidian/main/docs/images/video.jpg)](https://youtu.be/gRKcgwY82o0)
 
 A full guide in 4 minutes, with audio and subtitles in English, Spanish, German, Portuguese and Chinese.
 
