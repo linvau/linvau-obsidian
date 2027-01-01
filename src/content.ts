@@ -1,5 +1,5 @@
 import { App, TFile, getFrontMatterInfo, loadMermaid, parseYaml } from "obsidian";
-import { maskPrivate } from "./privacy";
+import { maskPrivate, stripComments } from "./privacy";
 import { MAX_VERSION_ASSET_BYTES } from "./types";
 
 /**
@@ -438,6 +438,8 @@ export class ContentBuilder {
 				const inner = await this.app.vault.read(dest);
 				const info = getFrontMatterInfo(inner);
 				let text = info.exists ? inner.slice(info.contentStart) : inner;
+				// Before cutting a section: a comment may start above it.
+				text = stripComments(text);
 				if (subpath) text = extractSubpath(text, subpath);
 				if (!text.trim()) return PLACEHOLDER;
 				text = await transform(text, dest, depth + 1);
@@ -455,8 +457,8 @@ export class ContentBuilder {
 		};
 
 		const transform = async (md: string, source: TFile, depth: number): Promise<string> => this.mermaidBlocks(await mapOutsideCode(md, async (text) => {
-				// Obsidian and HTML comments are private by definition (never sent); block ids are internal anchors.
-				text = text.replace(/%%[\s\S]*?%%/g, "").replace(/<!--[\s\S]*?-->/g, "").replace(/[ \t]\^[A-Za-z0-9-]+[ \t]*$/gm, "");
+				// Comments are already gone (stripped from the whole note, code included); block ids are internal anchors.
+				text = text.replace(/[ \t]\^[A-Za-z0-9-]+[ \t]*$/gm, "");
 				// First, and only on the note's own text: what an embed inserts was already handled by its own pass.
 				text = await noteLinks(text, source);
 				// ![[file]]  ![[file|alt]]  ![[image.png|300]]  ![[note#heading]]
@@ -497,7 +499,7 @@ export class ContentBuilder {
 			}), (ref) => { if (opts.assetsEnabled) { assets.set(ref.hash, ref); } }, skipped, depth);
 
 		// Last step: names of notes that readers cannot open never leave the vault.
-		const markdown = maskPrivate(await transform(body, file, 0), file.basename);
+		const markdown = maskPrivate(await transform(stripComments(body), file, 0), file.basename);
 		const panel = await this.buildPanel(props, file, opts, useAsset, skipped);
 		let style = opts.stylesEnabled === false ? undefined : await this.buildStyle(props, markdown, file, opts, useAsset, skipped);
 		// Property linvau-ancho (or linvau-width): "amplio" / "wide" asks for a wider reading column.
