@@ -140,9 +140,6 @@
 .linvau-log .linvau-logo img { width: min(300px, 100%); height: auto; }
 
 /* 0.12.0: AI review window */
-.linvau-ask .linvau-chips { display: flex; flex-wrap: wrap; gap: var(--size-4-2); margin-bottom: var(--size-4-1); }
-.linvau-ask .linvau-chip { border-radius: 999px; padding: var(--size-2-1) var(--size-4-3); height: auto; }
-.linvau-ask .linvau-chip.is-on { background: var(--interactive-accent); color: var(--text-on-accent); box-shadow: none; }
 .linvau-ask .linvau-sem { display: flex; align-items: center; flex-wrap: wrap; gap: var(--size-4-2); padding: var(--size-4-2) var(--size-4-3); border-radius: var(--radius-m); margin-bottom: var(--size-4-2); }
 .linvau-ask .linvau-sem-icon { display: inline-flex; }
 .linvau-ask .linvau-sem-icon svg { width: 18px; height: 18px; }
@@ -217,5 +214,39 @@
 .linvau-am-stat strong { font-size: 26px; line-height: 1.2; }
 .linvau-am-stat span { color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .linvau-am-short { color: var(--color-orange); font-size: var(--font-ui-small); }
-.linvau-ask { border-top: 3px solid var(--interactive-accent); }
-.linvau-ask h4 { margin-top: var(--size-4-4); padding-top: var(--size-4-3); border-top: 1px solid var(--background-modifier-border); }
+
+/* 0.25.0: review window with tabs. Colours follow the Obsidian theme; the LINVAU gradient is the only brand accent. */
+.linvau-ask { max-width: min(600px, 100%); background-image: linear-gradient(90deg, #c92a62, #8335c9 55%, #2f5ccc); background-size: 100% 4px; background-repeat: no-repeat; }
+.linvau-ask .linvau-ask-file { color: var(--text-muted); font-size: var(--font-ui-small); margin-bottom: var(--size-4-3); }
+.linvau-ask .linvau-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--size-4-1); padding: var(--size-4-1); margin-bottom: var(--size-4-4); border: 1px solid var(--background-modifier-border); border-radius: var(--radius-l); background: var(--background-secondary); }
+.linvau-ask .linvau-tab { display: flex; align-items: center; justify-content: center; gap: var(--size-4-2); height: auto; min-height: 36px; background: transparent; box-shadow: none; color: var(--text-muted); cursor: pointer; }
+.linvau-ask .linvau-tab.is-on { background: var(--background-modifier-hover); color: var(--text-normal); font-weight: var(--font-semibold); box-shadow: inset 0 -3px 0 var(--interactive-accent); }
+.linvau-ask .linvau-tab-badge { display: inline-flex; align-items: center; --icon-size: 14px; }
+.linvau-ask .linvau-tab-badge.is-ok { color: var(--color-green); }
+.linvau-ask .linvau-tab-badge.is-warn { padding: 0 var(--size-4-2); border-radius: 999px; background: rgba(var(--color-orange-rgb), 0.18); color: var(--color-orange); font-size: var(--font-ui-smaller); }
+.linvau-ask .linvau-tabpanel { display: flex; flex-direction: column; gap: var(--size-4-3); }
+.linvau-ask .linvau-tabpanel.linvau-hidden, .linvau-ask .linvau-pill.linvau-hidden { display: none; }
+.linvau-ask .linvau-tabpanel p { margin: 0; }
+.linvau-ask .linvau-ask-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--size-4-2); font-weight: var(--font-semibold); }
+.linvau-ask .linvau-pill { padding: 2px var(--size-4-3); border: 1px solid var(--background-modifier-border); border-radius: 999px; color: var(--text-muted); font-size: var(--font-ui-smaller); font-weight: var(--font-normal); }
+.linvau-ask .linvau-check { display: flex; gap: var(--size-4-3); align-items: flex-start; padding: var(--size-4-3); border-radius: var(--radius-m); font-size: var(--font-ui-small); user-select: text; }
+.linvau-ask .linvau-check-icon { display: flex; flex: none; }
+.linvau-ask .linvau-check.is-ok { background: rgba(var(--color-green-rgb), 0.12); }
+.linvau-ask .linvau-check.is-ok .linvau-check-icon { color: var(--color-green); }
+.linvau-ask .linvau-check.is-warn { background: rgba(var(--color-orange-rgb), 0.14); }
+.linvau-ask .linvau-check.is-warn .linvau-check-icon { color: var(--color-orange); }
+.linvau-ask .linvau-audience { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--size-4-2); }
+.linvau-ask .linvau-aud { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: var(--size-4-1); height: auto; min-height: 64px; padding: var(--size-4-2) var(--size-4-1); white-space: normal; border: 2px solid transparent; border-radius: var(--radius-l); background: var(--background-secondary); box-shadow: none; cursor: pointer; font-size: var(--font-ui-smaller); }
+.linvau-ask .linvau-aud-icon { display: flex; }
+.linvau-ask .linvau-aud.is-on { border-color: var(--interactive-accent); background: var(--background-modifier-hover); font-weight: var(--font-semibold); }
+.linvau-ask .linvau-primary { height: auto; min-height: 44px; border: 0; background: linear-gradient(90deg, #c92a62, #8335c9 55%, #2f5ccc); color: #fff; font-weight: var(--font-bold); cursor: pointer; }
+.linvau-ask .linvau-primary:disabled { opacity: .6; }
+.linvau-ask .linvau-ask-out:empty { display: none; }
+.linvau-ask .linvau-ask-out h5 { margin: var(--size-4-3) 0 var(--size-4-2); }
+.linvau-ask .linvau-ask-item { padding: var(--size-4-3); margin-bottom: var(--size-4-2); border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-secondary); font-size: var(--font-ui-small); user-select: text; }
+.linvau-ask .linvau-ask-tip { color: var(--text-accent); margin-top: var(--size-4-1); }
+.linvau-ask .linvau-ask-q { width: 100%; resize: vertical; }
+.linvau-ask .linvau-ask-actions { display: flex; justify-content: flex-end; }
+.linvau-ask .linvau-ask-sent { color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.linvau-ask .linvau-ask-sent summary { cursor: pointer; }
+@media (max-width: 480px) { .linvau-ask .linvau-audience { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

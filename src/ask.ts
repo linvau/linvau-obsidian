@@ -74,12 +74,14 @@ export function runChecks(app: App, plugin: LinvauPlugin, file: TFile, md: strin
 	return out;
 }
 
-const GOALS: { id: AskGoal; chip: string; label: string }[] = [
-	{ id: "client", chip: "Client", label: "a client" },
-	{ id: "team", chip: "My team", label: "your team" },
-	{ id: "public", chip: "General public", label: "the general public" },
-	{ id: "students", chip: "Students", label: "students" },
+const GOALS: { id: AskGoal; chip: string; label: string; icon: string }[] = [
+	{ id: "client", chip: "Client", label: "a client", icon: "briefcase" },
+	{ id: "team", chip: "My team", label: "your team", icon: "users" },
+	{ id: "public", chip: "General public", label: "the general public", icon: "globe" },
+	{ id: "students", chip: "Students", label: "students", icon: "graduation-cap" },
 ];
+
+type TabId = "checks" | "ai" | "ask";
 
 const CONSENT = "Properties, comments and the names of linked notes and files are removed first. The remaining text is sent to LINVAU and processed by our AI service provider to produce the answer. LINVAU does not store the text or the answer and does not use them to train models.";
 
@@ -92,7 +94,7 @@ function publicTitle(app: App, file: TFile): string {
 /** "Review before publishing": automatic checks, an AI review and free questions about one note. Pro includes a monthly allowance. */
 export class AskModal extends Modal {
 	private status: AskStatus | null;
-	private counter!: HTMLElement;
+	private counters: { el: HTMLElement; unit: string }[] = [];
 	private busy = false;
 	private goal: AskGoal;
 
@@ -105,34 +107,89 @@ export class AskModal extends Modal {
 	onOpen() {
 		const { contentEl } = this;
 		this.modalEl.addClass("linvau-ask");
-		this.titleEl.setText(`Review before publishing · ${this.file.basename}`);
+		this.titleEl.setText("Review before publishing");
+		contentEl.createDiv({ cls: "linvau-ask-file", text: `Note: ${this.file.basename}` });
+		this.counters = [];
 
-		contentEl.createEl("h4", { text: "1 · Who is this note for?" });
-		const chips = contentEl.createDiv({ cls: "linvau-chips", attr: { role: "radiogroup", "aria-label": "Audience" } });
-		contentEl.createEl("p", { cls: "setting-item-description", text: "The review adapts to this audience: what should not be shown to them and what they will find hard to follow." });
-		const buttons = new Map<AskGoal, HTMLButtonElement>();
-
-		contentEl.createEl("h4", { text: "2 · Automatic checks" });
+		// Warnings from the checks on this device open first: they are free and should not be missed.
 		const findings = runChecks(this.app, this.plugin, this.file, this.md);
-		const ul = contentEl.createEl("ul", { cls: "linvau-ask-list" });
-		for (const f of findings) ul.createEl("li", { cls: f.level === "warn" ? "is-warn" : "is-ok", text: `${f.level === "warn" ? "⚠" : "✔"} ${f.text}` });
+		const warnings = findings.filter((f) => f.level === "warn").length;
 
-		contentEl.createEl("h4", { text: "3 · AI review" });
-		aiNotice(contentEl);
-		this.counter = contentEl.createEl("p", { cls: "setting-item-description" });
-		this.renderCounter();
-		const note = contentEl.createEl("p", { cls: "setting-item-description", text: CONSENT });
-		const out = contentEl.createDiv({ cls: "linvau-ask-out" });
+		const bar = contentEl.createDiv({ cls: "linvau-tabs", attr: { role: "tablist", "aria-label": "Review" } });
+		const tabs: { id: TabId; button: HTMLButtonElement; panel: HTMLElement }[] = [];
+		const select = (id: TabId) => {
+			for (const t of tabs) {
+				const on = t.id === id;
+				t.button.toggleClass("is-on", on);
+				t.button.setAttr("aria-selected", String(on));
+				t.button.tabIndex = on ? 0 : -1;
+				t.panel.toggleClass("linvau-hidden", !on);
+			}
+		};
+		const addTab = (id: TabId, label: string): HTMLElement => {
+			const button = bar.createEl("button", { cls: "linvau-tab", text: label, attr: { role: "tab", type: "button", id: `linvau-tab-${id}` } });
+			const panel = contentEl.createDiv({ cls: "linvau-tabpanel", attr: { role: "tabpanel", "aria-labelledby": `linvau-tab-${id}` } });
+			button.addEventListener("click", () => select(id));
+			button.addEventListener("keydown", (e) => {
+				const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+				if (!step) return;
+				e.preventDefault();
+				const next = tabs[(tabs.findIndex((t) => t.id === id) + step + tabs.length) % tabs.length];
+				select(next.id);
+				next.button.focus();
+			});
+			tabs.push({ id, button, panel });
+			return panel;
+		};
+		const checks = addTab("checks", "Checks");
+		const ai = addTab("ai", "AI review");
+		const ask = addTab("ask", "Ask");
 
-		const run = (mode: "review" | "question", question: string, btn: HTMLButtonElement) => void this.run(mode, question, btn, out, note);
-		const setting = new Setting(contentEl).setName("Review this note").addButton((b) => b.setButtonText("Analyse with AI").setCta().onClick(() => run("review", "", b.buttonEl)));
+		const badge = tabs[0].button.createSpan({ cls: `linvau-tab-badge ${warnings ? "is-warn" : "is-ok"}`, attr: { "aria-label": warnings ? `${warnings} to check` : "passed" } });
+		if (warnings) badge.setText(String(warnings));
+		else setIcon(badge, "check");
+
+		const head = (parent: HTMLElement, title: string, pill?: string): HTMLElement => {
+			const row = parent.createDiv({ cls: "linvau-ask-head" });
+			row.createEl("b", { text: title });
+			return row.createSpan({ cls: "linvau-pill", text: pill ?? "" });
+		};
+
+		// Checks
+		head(checks, "Automatic checks", "Free \u00b7 on this device");
+		for (const f of findings) {
+			const card = checks.createDiv({ cls: `linvau-check is-${f.level}` });
+			setIcon(card.createSpan({ cls: "linvau-check-icon" }), f.level === "warn" ? "alert-triangle" : "check-circle");
+			card.createSpan({ text: f.text });
+		}
+
+		// AI review
+		this.counters.push({ el: head(ai, "Who is this note for?"), unit: "review" });
+		const audience = ai.createDiv({ cls: "linvau-audience", attr: { role: "radiogroup", "aria-label": "Audience" } });
+		const hint = ai.createEl("p", { cls: "setting-item-description" });
+		const analyse = ai.createEl("button", { cls: "linvau-primary", text: "Analyse with AI", attr: { type: "button" } });
+		const out = ai.createDiv({ cls: "linvau-ask-out" });
+		this.disclosures(ai);
+
+		// Ask
+		const askHead = ask.createDiv({ cls: "linvau-ask-head" });
+		askHead.createEl("label", { text: "Ask about this note", attr: { for: "linvau-ask-q" } });
+		this.counters.push({ el: askHead.createSpan({ cls: "linvau-pill" }), unit: "question" });
+		const ta = ask.createEl("textarea", { cls: "linvau-ask-q", attr: { id: "linvau-ask-q", rows: "3", maxlength: "500", placeholder: "For example: what is the main conclusion?" } });
+		const askBtn = ask.createDiv({ cls: "linvau-ask-actions" }).createEl("button", { text: "Ask", attr: { type: "button" } });
+		const answer = ask.createDiv({ cls: "linvau-ask-out" });
+		this.disclosures(ask);
+
+		const buttons = new Map<AskGoal, HTMLButtonElement>();
 		const sync = () => {
 			const g = GOALS.find((x) => x.id === this.goal)!;
-			setting.setDesc(`How ${g.label} will read it, and what looks sensitive for them.`);
+			hint.setText(`The review looks for what ${g.label} should not see and what they will find hard to follow.`);
 			for (const [id, el] of buttons) { el.toggleClass("is-on", id === this.goal); el.setAttr("aria-checked", String(id === this.goal)); }
 		};
 		for (const g of GOALS) {
-			const el = chips.createEl("button", { cls: "linvau-chip", text: g.chip, attr: { role: "radio" } });
+			const el = audience.createEl("button", { cls: "linvau-aud", attr: { role: "radio", type: "button" } });
+			setIcon(el.createSpan({ cls: "linvau-aud-icon" }), g.icon);
+			el.createSpan({ text: g.chip });
 			el.addEventListener("click", () => {
 				if (this.busy || this.goal === g.id) return;
 				this.goal = g.id;
@@ -144,30 +201,42 @@ export class AskModal extends Modal {
 			buttons.set(g.id, el);
 		}
 		sync();
+		this.renderCounter();
 
-		contentEl.createEl("h4", { text: "Ask about this note" });
-		const ta = contentEl.createEl("textarea", { cls: "linvau-ask-q", attr: { rows: "2", maxlength: "500", placeholder: "For example: what is the main conclusion?" } });
-		new Setting(contentEl).addButton((b) => b.setButtonText("Ask").onClick(() => {
+		analyse.addEventListener("click", () => void this.run("review", "", analyse, out));
+		askBtn.addEventListener("click", () => {
 			const q = ta.value.trim();
 			if (q.length < 2) { new Notice("LINVAU: write a question first."); return; }
-			run("question", q, b.buttonEl);
-		}));
+			void this.run("question", q, askBtn, answer);
+		});
+
+		select(warnings ? "checks" : "ai");
+	}
+
+	/** What every AI screen says: it can be wrong, and what is sent. */
+	private disclosures(parent: HTMLElement) {
+		aiNotice(parent);
+		const d = parent.createEl("details", { cls: "linvau-ask-sent" });
+		d.createEl("summary", { text: "What is sent to the AI?" });
+		d.createEl("p", { text: CONSENT });
 	}
 
 	private renderCounter() {
 		const s = this.status;
-		if (!s?.available) { this.counter.setText(""); return; }
 		const wallet = this.plugin.credits.data;
-		if (wallet?.enabled) {
-			this.counter.setText(`${wallet.balance} ${wallet.balance === 1 ? "credit" : "credits"} available. Each review or question uses 1 credit.`);
-			return;
+		for (const { el, unit } of this.counters) {
+			let text = "";
+			if (s?.available) {
+				if (wallet?.enabled) text = `${wallet.balance} ${wallet.balance === 1 ? "credit" : "credits"} \u00b7 1 per ${unit}`;
+				else if (s.plan === "pro") text = `${s.remaining} of ${s.limit} questions left this month`;
+				else text = `Free trial: ${s.trial.remaining} of ${s.trial.limit} questions left`;
+			}
+			el.setText(text);
+			el.toggleClass("linvau-hidden", !text);
 		}
-		this.counter.setText(s.plan === "pro"
-			? `${s.remaining} of ${s.limit} questions left this month.`
-			: `Free trial: ${s.trial.remaining} of ${s.trial.limit} questions left. Pro includes ${s.limit} every month.`);
 	}
 
-	private async run(mode: "review" | "question", question: string, btn: HTMLButtonElement, out: HTMLElement, consentNote: HTMLElement) {
+	private async run(mode: "review" | "question", question: string, btn: HTMLButtonElement, out: HTMLElement) {
 		if (this.busy) return;
 		if (!this.plugin.data.settings.askConsent) {
 			if (!await this.confirmConsent()) return;
@@ -176,7 +245,6 @@ export class AskModal extends Modal {
 		}
 		this.busy = true; btn.disabled = true;
 		out.empty(); out.createEl("p", { cls: "setting-item-description", text: "Analysing…" });
-		consentNote.addClass("linvau-hidden");
 		try {
 			const r = await this.plugin.api.ask({ title: publicTitle(this.app, this.file), markdown: forAi(this.md, this.file.basename), mode, question, lang: this.plugin.deviceInfo().lang, goal: this.goal });
 			this.render(out, r);
@@ -215,7 +283,7 @@ export class AskModal extends Modal {
 	private render(out: HTMLElement, r: AskResult) {
 		out.empty();
 		if (r.partial) out.createEl("p", { cls: "linvau-ask-partial", text: "The note is long: only its beginning and end were analysed." });
-		if (r.mode === "question") { out.createDiv({ cls: "linvau-ask-answer", text: r.answer ?? "" }); aiNotice(out); return; }
+		if (r.mode === "question") { out.createDiv({ cls: "linvau-ask-answer", text: r.answer ?? "" }); return; }
 		const v = r.result!;
 		const g = GOALS.find((x) => x.id === this.goal)!;
 		const nS = v.sensitive.length, nC = v.clarity.length;
@@ -233,17 +301,15 @@ export class AskModal extends Modal {
 		const block = (title: string, rows: { head: string; body: string; extra?: string }[], empty: string) => {
 			out.createEl("h5", { text: title });
 			if (!rows.length) { out.createEl("p", { cls: "setting-item-description", text: empty }); return; }
-			const ul = out.createEl("ul", { cls: "linvau-ask-list" });
 			for (const row of rows) {
-				const li = ul.createEl("li");
-				if (row.head) li.createEl("b", { text: row.head + ": " });
-				li.appendText(row.body);
-				if (row.extra) li.createDiv({ cls: "setting-item-description", text: `→ ${row.extra}` });
+				const card = out.createDiv({ cls: "linvau-ask-item" });
+				if (row.head) card.createDiv({ cls: "linvau-muted", text: row.head });
+				card.createDiv({ text: row.body });
+				if (row.extra) card.createDiv({ cls: "linvau-ask-tip", text: `→ ${row.extra}` });
 			}
 		};
 		block("Sensitive data, in context", v.sensitive.map((s) => ({ head: s.where, body: s.what, extra: s.suggestion })), "Nothing stood out. This is not a guarantee: check before publishing.");
 		block(`What ${g.label} may not follow`, v.clarity.map((c) => ({ head: c.where, body: c.issue, extra: c.suggestion })), "Nothing stood out.");
-		aiNotice(out);
 	}
 
 	private renderError(out: HTMLElement, e: unknown) {
